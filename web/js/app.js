@@ -879,6 +879,20 @@ async function viewCheckin(ctx) {
   if (!flow || typeof flow.i !== 'number' || !flow.answers) flow = { i: 0, answers: {}, note: '' };
   flow.i = Math.max(0, Math.min(flow.i, questions.length - 1));
 
+  // Sorular arası geçiş: sekmelerdeki gibi eski soru yumuşakça solar, yenisi kademeli belirir
+  let moving = false;
+  let forward = false;
+  const go = (change, isForward) => {
+    if (moving) return;
+    const current = document.getElementById('main');
+    change();
+    forward = isForward;
+    if (!current || reduceMotion()) { draw(); return; }
+    moving = true;
+    current.classList.add('leaving');
+    setTimeout(() => { moving = false; if (!ctx.live()) return; navDir = 'tab'; draw(); }, LEAVE_MS);
+  };
+
   const draw = (sameQuestion = false) => {
     ss(CHECKIN_KEY, flow);
     const q = questions[flow.i];
@@ -890,7 +904,7 @@ async function viewCheckin(ctx) {
       ${navBar('Günlük değerlendirme')}
       <div class="progress">
         <div class="progress-meta"><span>SORU ${flow.i + 1} / ${total}</span><span>%${pct}</span></div>
-        <div class="progress-bar" aria-hidden="true">${questions.map((_, i) => `<span class="${i <= flow.i ? 'on' : ''}"></span>`).join('')}</div>
+        <div class="progress-bar" aria-hidden="true">${questions.map((_, i) => `<span class="${i < flow.i || (i === flow.i && !(forward && !sameQuestion)) ? 'on' : i === flow.i ? 'now' : ''}"></span>`).join('')}</div>
       </div>
       <section class="q-card ${flow.i % 2 ? 'alt' : ''}">
         <span class="icon-tile white">${icon(q.icon)}</span>
@@ -907,13 +921,14 @@ async function viewCheckin(ctx) {
       <div class="sticky-actions">
         <button class="btn btn-primary btn-block" id="next" ${answered || q.optional ? '' : 'disabled'}>${last ? 'Değerlendirmeyi bitir' : 'Devam et'}</button>
         ${q.optional && !answered ? '<button class="btn btn-ghost btn-block" id="skip">Bu soruyu atla</button>' : ''}
-      </div>`, '', { keepScroll: sameQuestion });
+      </div>`, 'checkin', { keepScroll: sameQuestion });
+    if (!sameQuestion) forward = false;
 
     // Geri: önceki soru veya ana sayfa
     const back = main.querySelector('[data-back]');
     back.replaceWith(back.cloneNode(true));
     main.querySelector('[data-back]').addEventListener('click', () => {
-      if (flow.i > 0) { flow.i -= 1; draw(); } else { navigate('/ogrenci'); }
+      if (flow.i > 0) go(() => { flow.i -= 1; }, false); else navigate('/ogrenci');
     });
 
     main.querySelectorAll('[role="radio"]').forEach((b) => b.addEventListener('click', () => {
@@ -932,10 +947,10 @@ async function viewCheckin(ctx) {
 
     async function advance() {
       if (!q.optional && flow.answers[q.id] === undefined) return;
-      if (!last) { flow.i += 1; draw(); return; }
+      if (!last) { go(() => { flow.i += 1; }, true); return; }
       // Tüm zorunlu sorular cevaplandı mı?
       const missing = questions.findIndex((x) => !x.optional && flow.answers[x.id] === undefined);
-      if (missing >= 0) { flow.i = missing; draw(); toast('Lütfen bu soruyu cevapla.'); return; }
+      if (missing >= 0) { go(() => { flow.i = missing; }, false); toast('Lütfen bu soruyu cevapla.'); return; }
       const btn = main.querySelector('#next');
       setBusy(btn, true, 'Kaydediliyor…');
       try {

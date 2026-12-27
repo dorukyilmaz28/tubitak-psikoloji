@@ -393,3 +393,10 @@ textarea.input { min-height: 88px; resize: vertical; }
 @media (prefers-reduced-motion: reduce) { .breath-circle { transition-duration: 0s !important; } }
 [hidden] { display: none !important; }
 #pushSlot:empty { display: none; }
+
+/* --- günlük değerlendirme: üst çubuk ve ilerleme sabit kalır, yalnızca soru içeriği geçiş yapar */
+.screen.checkin.enter-tab > .navbar, .screen.checkin.enter-tab > .progress,
+.screen.checkin.leaving > .navbar, .screen.checkin.leaving > .progress { animation: none !important; opacity: 1; transform: none; }
+.progress-bar span.now { animation: seg-fill .7s cubic-bezier(.22, .61, .36, 1) .25s both; }
+@keyframes seg-fill { from { background: var(--brand-soft-2); } to { background: var(--brand); } }
+@media (prefers-reduced-motion: reduce) { .progress-bar span.now { animation: none; background: var(--brand); } }
