@@ -1,0 +1,4 @@
+# Yayında (Vercel) kurulan paketler. Yerelde SQLite ile çalıştırmak için hiçbiri zorunlu değildir.
+pg8000>=1.31        # Neon / PostgreSQL bağlantısı (DATABASE_URL tanımlıysa)
+pywebpush>=2.0      # Telefon bildirimleri (VAPID anahtarları tanımlıysa)
+anthropic>=2.25     # Yapay zekâ kişiselleştirmesi (ANTHROPIC_API_KEY tanımlıysa)

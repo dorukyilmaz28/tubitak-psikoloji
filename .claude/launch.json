@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "denge",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "run.py",
+        "--port",
+        "8000",
+        "--db",
+        "data/test-tarayici.db"
+      ],
+      "port": 8000
+    }
+  ]
+}
