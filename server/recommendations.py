@@ -163,7 +163,7 @@ STUDENT_AREA_TIPS = {
 DAILY_TIPS = [
     "Güne küçük bir hedefle başla: bugün bitirmek istediğin tek bir şey seç.",
     "Ders arasında birkaç dakika pencereden dışarı bak ya da biraz yürü; zihin de mola ister.",
-    "Su içmeyi ve düzenli yemeyi unutma; dikkat ve ruh hali bunlardan etkilenir.",
+    "Su içmeyi ve düzenli yemeyi unutma; dikkat ve ruh hâli bunlardan etkilenir.",
     "Bugün seni zorlayan bir şey olursa onu birine anlatmak yükünü hafifletebilir.",
     "Uyku, öğrendiklerinin yerleştiği zamandır. Bu akşam erken yatmayı dene.",
     "Kendini başkalarıyla değil, dünkü hâlinle karşılaştır.",

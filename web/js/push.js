@@ -62,7 +62,7 @@ export async function currentSubscription() {
 
 async function subscribe(cfg) {
   const reg = await swReady();
-  if (!reg || !reg.pushManager) throw new Error('Bildirim servisi başlatılamadı. Sayfayı yenileyip tekrar dene.');
+  if (!reg || !reg.pushManager) throw new Error('Bildirim servisi başlatılamadı. Sayfa yenilenip tekrar denenebilir.');
   let sub = await reg.pushManager.getSubscription();
   if (sub && !sameKey(sub, cfg.publicKey)) {
     await sub.unsubscribe().catch(() => {});
@@ -78,7 +78,7 @@ async function subscribe(cfg) {
 /** Kullanıcı "aç" dediğinde: izin ister, abone olur. Hata durumunda anlaşılır bir mesajla fırlatır. */
 export async function enablePush() {
   const support = pushSupport();
-  if (support === 'ios-install') throw new Error('iPhone\'da bildirimler için önce uygulamayı ana ekrana eklemelisin.');
+  if (support === 'ios-install') throw new Error('iPhone\'da bildirimler için önce uygulamanın ana ekrana eklenmesi gerekir.');
   if (support !== 'ok') throw new Error('Bu tarayıcı bildirimleri desteklemiyor.');
   const cfg = await pushConfig();
   if (!cfg.enabled) throw new Error('Bildirimler henüz açılmadı.');
@@ -86,7 +86,7 @@ export async function enablePush() {
   if (result !== 'granted') {
     lsSet(ASK_KEY, '1');
     throw new Error(result === 'denied'
-      ? 'Bildirim izni kapalı. Telefonunun ayarlarından bu uygulamaya bildirim izni verebilirsin.'
+      ? 'Bildirim izni kapalı. Telefon ayarlarından bu uygulamaya bildirim izni verilebilir.'
       : 'Bildirim izni verilmedi.');
   }
   await subscribe(cfg);

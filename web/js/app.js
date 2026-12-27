@@ -90,7 +90,7 @@ function navBar(title, backTo) {
 
 function tabBar(role, current) {
   const tabs = role === 'ogrenci'
-    ? [['/ogrenci', 'home', 'Ana Sayfa'], ['/ogrenci/gecmis', 'chart', 'Geçmişim'], ['/ogrenci/ayarlar', 'sliders', 'Ayarlar']]
+    ? [['/ogrenci', 'home', 'Ana sayfa'], ['/ogrenci/gecmis', 'chart', 'Geçmişim'], ['/ogrenci/ayarlar', 'sliders', 'Ayarlar']]
     : [['/veli', 'home', 'Bugün'], ['/veli/gecmis', 'chart', 'Geçmiş'], ['/veli/ayarlar', 'sliders', 'Ayarlar']];
   return `<nav class="tabbar" aria-label="Ana menü">${tabs.map(([href, ic, label]) => `
     <a class="tab" href="${href}" data-link ${href === current ? 'aria-current="page"' : ''}>${icon(ic)}<span>${label}</span></a>`).join('')}
@@ -582,7 +582,7 @@ function viewPairStudent(ctx) {
     <div class="card stack">
       <label class="h3" style="font-size:15px">6 haneli kod</label>
       ${codeBoxes(pending)}
-      <p class="small muted">Velin henüz hesap açmadıysa, önce velinin "Veliyim" seçeneğiyle kayıt olması gerekir.</p>
+      <p class="small muted">Velin henüz hesap açmadıysa, önce velinin “Veliyim” seçeneğiyle kayıt olması gerekir.</p>
     </div>
     <p class="form-error" id="err" role="alert"></p>
     ${privacyNotice()}
@@ -638,7 +638,7 @@ function viewPairParent(ctx) {
     </div>
     <div class="card">
       <h2 class="card-title">Eşleşme nasıl çalışır?</h2>
-      <p class="muted">Öğrenci hesabında kod girilip "Eşleştir"e dokunulduğunda bağlantı kurulur. Siz yalnızca günlük baskı seviyesini ve önerileri görürsünüz; çocuğunuzun tek tek cevaplarını görmezsiniz.</p>
+      <p class="muted">Öğrenci hesabında kod girilip “Eşleştir”e dokunulduğunda bağlantı kurulur. Siz yalnızca günlük baskı seviyesini ve önerileri görürsünüz; çocuğunuzun tek tek cevaplarını görmezsiniz.</p>
     </div>
     <div class="sticky-actions">
       <button class="btn btn-primary btn-block" id="go">Veli ekranına geç</button>
@@ -1175,7 +1175,7 @@ async function viewParentToday(ctx) {
       remind.disabled = true;
       const who = firstName(data.childName) || 'Çocuğunuz';
       toast(res && res.pushed
-        ? `${who} telefonuna nazik bir hatırlatma bildirimi gitti.`
+        ? `${data.childName ? genitive(who) : 'Çocuğunuzun'} telefonuna nazik bir hatırlatma bildirimi gitti.`
         : `${who} uygulamayı açtığında nazik bir hatırlatma görecek.`);
     } catch (ex) {
       setBusy(remind, false);
@@ -1271,9 +1271,9 @@ async function drawPushRow(main, ctx, student) {
   const on = Boolean(sub) && perm === 'granted';
   let desc = student ? 'Hatırlatmalar telefonuna bildirim olarak gelsin' : 'Değerlendirme yapıldığında telefonunuza bildirim gelsin';
   let disabled = false;
-  if (support === 'ios-install') { desc = 'iPhone\'da önce uygulamayı ana ekrana eklemelisin'; disabled = true; }
+  if (support === 'ios-install') { desc = student ? 'iPhone\'da önce uygulamayı ana ekrana eklemelisin' : 'iPhone\'da önce uygulamayı ana ekrana eklemelisiniz'; disabled = true; }
   else if (support !== 'ok') { desc = 'Bu tarayıcı bildirimleri desteklemiyor'; disabled = true; }
-  else if (perm === 'denied') { desc = 'Bildirim izni kapalı; telefon ayarlarından açabilirsin'; disabled = true; }
+  else if (perm === 'denied') { desc = student ? 'Bildirim izni kapalı; telefon ayarlarından açabilirsin' : 'Bildirim izni kapalı; telefon ayarlarından açabilirsiniz'; disabled = true; }
   slot.innerHTML = `<div class="list-item static">
       <span class="icon-tile">${icon('smartphone')}</span>
       <span><span class="t">Telefon bildirimleri</span><br><span class="d">${desc}</span>
@@ -1324,7 +1324,7 @@ async function viewSettings(ctx, role) {
     <div>
       <div class="eyebrow">${student ? 'Öğrenci hesabı' : 'Veli hesabı'}</div>
       <h1 class="h1">Ayarlar</h1>
-      <p class="lead" style="font-size:16px">Eşleşme ve hatırlatma tercihlerini yönet.</p>
+      <p class="lead" style="font-size:16px">${student ? 'Eşleşme ve hatırlatma tercihlerini yönet.' : 'Eşleşme ve hatırlatma tercihlerinizi yönetin.'}</p>
     </div>
     <div class="list">
       <button class="list-item" id="pairRow">
@@ -1359,14 +1359,14 @@ async function viewSettings(ctx, role) {
       <p class="muted">${student
         ? 'Tek tek cevapların veli hesabıyla paylaşılmaz. Velin yalnızca genel baskı seviyeni, öne çıkan alanları ve öneriyi görür. Notların yalnızca bu cihazda kalır.'
         : 'Öğrencinin tek tek cevapları veli hesabıyla paylaşılmaz. Yalnızca genel baskı seviyesi, öne çıkan alanlar ve öneri gösterilir.'}</p>
-      <p class="small muted" style="margin-top:8px">Katılımcı kodun: <b>${esc(u.participantCode)}</b> · ${esc(u.email)}</p>
+      <p class="small muted" style="margin-top:8px">${student ? 'Katılımcı kodun' : 'Katılımcı kodunuz'}: <b>${esc(u.participantCode)}</b> · ${esc(u.email)}</p>
     </section>
     ${p.paired ? '<button class="btn btn-outline btn-block" id="unlink">Eşleşmeyi kaldır</button>' : ''}
     <button class="btn btn-soft btn-block" id="logout">${icon('logout')} Çıkış yap</button>
     ${tabBar(role, current)}`, 'has-tabs');
 
   main.querySelector('#pairRow').addEventListener('click', () => {
-    if (p.paired) toast(`${firstName(p.partnerName)} ile eşleşmiş durumdasın.`);
+    if (p.paired) toast(`${firstName(p.partnerName)} ile eşleşmiş durumda${student ? 'sın' : 'sınız'}.`);
     else navigate('/eslestir');
   });
   const save = async (body, okMsg) => {

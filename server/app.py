@@ -368,7 +368,7 @@ def api_settings(handler, user, body, query):
     if "name" in body:
         name = str(body["name"]).strip()
         if not (1 <= len(name) <= 40):
-            raise ApiError(400, "Ad 1-40 karakter olmalı.")
+            raise ApiError(400, "Ad en fazla 40 karakter olmalı.")
         updates.append("name = ?")
         params.append(name)
     if not updates:
