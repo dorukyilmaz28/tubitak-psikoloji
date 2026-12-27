@@ -5,7 +5,7 @@
   "installCommand": "",
   "outputDirectory": "web",
   "regions": [
-    "iad1"
+    "fra1"
   ],
   "cleanUrls": false,
   "trailingSlash": false,

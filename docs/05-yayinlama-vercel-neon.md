@@ -39,8 +39,8 @@ Vercel kodu GitHub'dan alır.
 
 | Neon bölgesi | `vercel.json` → `regions` |
 |---|---|
-| AWS US East 1 (N. Virginia) | `["iad1"]` (şu anki ayar) |
-| AWS Europe Central 1 (Frankfurt) | `["fra1"]` |
+| AWS US East 1 (N. Virginia) | `["iad1"]` |
+| AWS Europe Central 1 (Frankfurt) | `["fra1"]` (şu anki ayar) |
 
 Türkiye'den kullanım için en hızlısı ikisinin de Frankfurt'ta olmasıdır. Neon'da bölge sonradan değiştirilemez; Frankfurt'a geçmek için Frankfurt'ta yeni bir veritabanı açıp bağlamak ve `regions` satırını `["fra1"]` yapmak gerekir. Tablolar ilk istekte kendiliğinden oluşur.
 
