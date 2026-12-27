@@ -171,14 +171,31 @@ function prefetch(...paths) {
 }
 
 // ------------------------------------------------------------ yönlendirme
+const reduceMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+let leaveTimer = null;
+const LEAVE_MS = 220;
+
 export function navigate(path, { replace = false, dir = 'fwd' } = {}) {
   navDir = dir;
+  clearTimeout(leaveTimer);
+  leaveTimer = null;
   if (path === location.pathname + location.search && !replace) {
     render();
     return;
   }
   if (replace) history.replaceState(null, '', path);
   else history.pushState(null, '', path);
+  const main = document.getElementById('main');
+  if (dir === 'tab' && main && !reduceMotion()) {
+    // Alt menü: seçili sekme hemen değişir, eski içerik yumuşakça solar, sonra yenisi belirir
+    main.querySelectorAll('.tabbar .tab').forEach((t) => {
+      if (new URL(t.href, location.href).pathname === path) t.setAttribute('aria-current', 'page');
+      else t.removeAttribute('aria-current');
+    });
+    main.classList.add('leaving');
+    leaveTimer = setTimeout(() => { leaveTimer = null; render(); }, LEAVE_MS);
+    return;
+  }
   render();
 }
 
@@ -1377,7 +1394,7 @@ document.addEventListener('click', (e) => {
   e.preventDefault();
   navigate(url.pathname + url.search, { dir: a.closest('.tabbar') ? 'tab' : 'fwd' });
 });
-window.addEventListener('popstate', () => { navDir = 'back'; render(); });
+window.addEventListener('popstate', () => { clearTimeout(leaveTimer); leaveTimer = null; navDir = 'back'; render(); });
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && session.token &&
       ['/ogrenci', '/veli'].includes(location.pathname)) {

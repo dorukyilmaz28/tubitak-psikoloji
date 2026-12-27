@@ -81,19 +81,21 @@ a { color: var(--brand); }
    Sabit konumlu alt menüye dönüşüm uygulanmaz (yoksa geçiş sırasında yerinden oynar). */
 .screen > :not(.tabbar) { animation: enter-fwd .6s cubic-bezier(.16, 1, .3, 1) both; }
 .screen.enter-back > :not(.tabbar) { animation-name: enter-back; animation-duration: .55s; }
-.screen.enter-tab > :not(.tabbar) { animation-name: enter-tab; animation-duration: .5s; }
+.screen.enter-tab > :not(.tabbar) { animation-name: enter-tab; animation-duration: .8s; animation-timing-function: cubic-bezier(.22, .61, .36, 1); }
+.screen.leaving > :not(.tabbar) { animation: leave .22s cubic-bezier(.4, 0, 1, 1) forwards !important; }
 .screen > :nth-child(2) { animation-delay: 70ms; }
 .screen > :nth-child(3) { animation-delay: 140ms; }
 .screen > :nth-child(4) { animation-delay: 210ms; }
 .screen > :nth-child(5) { animation-delay: 280ms; }
 .screen > :nth-child(n+6) { animation-delay: 340ms; }
-.screen.enter-tab > :nth-child(2) { animation-delay: 50ms; }
-.screen.enter-tab > :nth-child(3) { animation-delay: 100ms; }
-.screen.enter-tab > :nth-child(4) { animation-delay: 150ms; }
-.screen.enter-tab > :nth-child(n+5) { animation-delay: 200ms; }
+.screen.enter-tab > :nth-child(2) { animation-delay: 90ms; }
+.screen.enter-tab > :nth-child(3) { animation-delay: 180ms; }
+.screen.enter-tab > :nth-child(4) { animation-delay: 270ms; }
+.screen.enter-tab > :nth-child(n+5) { animation-delay: 340ms; }
 @keyframes enter-fwd { from { opacity: 0; transform: translateY(28px) scale(.985); } to { opacity: 1; transform: none; } }
 @keyframes enter-back { from { opacity: 0; transform: translateX(-32px); } to { opacity: 1; transform: none; } }
-@keyframes enter-tab { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes enter-tab { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: none; } }
+@keyframes leave { to { opacity: 0; transform: translateY(-8px); } }
 .screen.no-anim > * { animation: none; }
 @media (prefers-reduced-motion: reduce) { .screen > * { animation: none !important; } }
 
