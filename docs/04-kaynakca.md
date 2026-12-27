@@ -25,6 +25,10 @@ APA 7 biçiminde. **Rapora koymadan önce her künyeyi (cilt, sayı, sayfa) Goog
 - Baumrind, D. (1966). Effects of authoritative parental control on child behavior. *Child Development, 37*(4), 887–907.
 - Steinberg, L. (2001). We know some things: Parent–adolescent relationships in retrospect and prospect. *Journal of Research on Adolescence, 11*(1), 1–19.
 
+## Öğrenciye kendi kendine yardım önerileri
+- Neff, K. D. (2003). Self-compassion: An alternative conceptualization of a healthy attitude toward oneself. *Self and Identity, 2*(2), 85–101.
+- Zaccaro, A., Piarulli, A., Laurino, M., Garbella, E., Menicucci, D., Neri, B., & Gemignani, A. (2018). How breath-control can change your life: A systematic review on psycho-physiological correlates of slow breathing. *Frontiers in Human Neuroscience, 12*, 353.
+
 ## Mevzuat ve destek hatları
 - 6698 sayılı Kişisel Verilerin Korunması Kanunu. (2016). *Resmî Gazete*, 29677.
 - ALO 183 — T.C. Aile ve Sosyal Hizmetler Bakanlığı Sosyal Destek Hattı.
