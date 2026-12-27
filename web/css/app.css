@@ -92,7 +92,7 @@ a { color: var(--brand); }
 .screen.enter-tab > :nth-child(3) { animation-delay: 180ms; }
 .screen.enter-tab > :nth-child(4) { animation-delay: 270ms; }
 .screen.enter-tab > :nth-child(n+5) { animation-delay: 340ms; }
-@keyframes enter-fwd { from { opacity: 0; transform: translateY(22px) scale(.99); } to { opacity: 1; transform: none; } }
+@keyframes enter-fwd { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: none; } }
 @keyframes enter-back { from { opacity: 0; transform: translateX(-24px); } to { opacity: 1; transform: none; } }
 @keyframes enter-tab { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: none; } }
 @keyframes leave { to { opacity: 0; transform: translateY(-8px); } }

@@ -185,18 +185,32 @@ export function navigate(path, { replace = false, dir = 'fwd' } = {}) {
   }
   if (replace) history.replaceState(null, '', path);
   else history.pushState(null, '', path);
+  // Her sayfa geçişi: eski içerik yumuşakça solar, sonra yenisi belirir.
+  // (Yönlendirme amaçlı replace geçişleri — giriş sonrası vb. — beklemeden yapılır.)
+  if (!replace || dir === 'tab') leaveThenRender(path);
+  else render();
+}
+
+function leaveThenRender(path) {
   const main = document.getElementById('main');
-  if (dir === 'tab' && main && !reduceMotion()) {
-    // Alt menü: seçili sekme hemen değişir, eski içerik yumuşakça solar, sonra yenisi belirir
+  if (!main || reduceMotion() || main.classList.contains('leaving')) {
+    if (main && main.classList.contains('leaving')) {
+      clearTimeout(leaveTimer);
+      leaveTimer = setTimeout(() => { leaveTimer = null; render(); }, LEAVE_MS);
+      return;
+    }
+    render();
+    return;
+  }
+  // Alt menüde seçili sekme hemen değişsin
+  if (path) {
     main.querySelectorAll('.tabbar .tab').forEach((t) => {
       if (new URL(t.href, location.href).pathname === path) t.setAttribute('aria-current', 'page');
       else t.removeAttribute('aria-current');
     });
-    main.classList.add('leaving');
-    leaveTimer = setTimeout(() => { leaveTimer = null; render(); }, LEAVE_MS);
-    return;
   }
-  render();
+  main.classList.add('leaving');
+  leaveTimer = setTimeout(() => { leaveTimer = null; render(); }, LEAVE_MS);
 }
 
 function homeFor(user, pair) {
@@ -1441,7 +1455,7 @@ document.addEventListener('click', (e) => {
   e.preventDefault();
   navigate(url.pathname + url.search, { dir: a.closest('.tabbar') ? 'tab' : 'fwd' });
 });
-window.addEventListener('popstate', () => { clearTimeout(leaveTimer); leaveTimer = null; navDir = 'back'; render(); });
+window.addEventListener('popstate', () => { clearTimeout(leaveTimer); leaveTimer = null; navDir = 'back'; leaveThenRender(location.pathname); });
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && session.token &&
       ['/ogrenci', '/veli'].includes(location.pathname)) {
