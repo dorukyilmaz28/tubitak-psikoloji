@@ -25,6 +25,7 @@ export const session = {
     if (user) setItem(USER_KEY, JSON.stringify(user));
   },
   clear() {
+    cache.clear();
     removeItem(TOKEN_KEY);
     removeItem(USER_KEY);
   },
@@ -40,7 +41,21 @@ export class ApiError extends Error {
 let onUnauthorized = () => {};
 export function setUnauthorizedHandler(fn) { onUnauthorized = fn; }
 
-export async function api(path, { method = 'GET', body } = {}) {
+// Ekranlar arası hızlı geçiş için GET yanıtlarının kısa süreli bellek önbelleği.
+// Herhangi bir değiştirme isteği (POST) önbelleği tamamen temizler; böylece eski veri gösterilmez.
+const cache = new Map(); // path -> { data, at }
+
+export function cached(path) {
+  const hit = cache.get(path);
+  return hit ? hit.data : null;
+}
+export function cacheAge(path) {
+  const hit = cache.get(path);
+  return hit ? Date.now() - hit.at : Infinity;
+}
+export function clearCache() { cache.clear(); }
+
+export async function api(path, { method = 'GET', body, keepalive = false } = {}) {
   const headers = { Accept: 'application/json' };
   const token = session.token;
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -52,6 +67,7 @@ export async function api(path, { method = 'GET', body } = {}) {
       headers,
       body: body !== undefined ? JSON.stringify(body) : undefined,
       cache: 'no-store',
+      keepalive,
     });
   } catch {
     throw new ApiError(0, 'İnternet bağlantısı yok gibi görünüyor. Bağlantını kontrol edip tekrar dene.');
@@ -63,5 +79,7 @@ export async function api(path, { method = 'GET', body } = {}) {
     if (res.status === 401 && token) onUnauthorized();
     throw new ApiError(res.status, msg);
   }
+  if (method === 'GET') cache.set(path, { data, at: Date.now() });
+  else cache.clear();
   return data;
 }

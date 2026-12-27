@@ -72,13 +72,29 @@ a { color: var(--brand); }
   flex-direction: column;
   padding: calc(16px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom));
   gap: 16px;
-  animation: fade .18s ease-out;
 }
 .screen.has-tabs { padding-bottom: calc(var(--tabbar-h) + 24px + env(safe-area-inset-bottom)); }
 .screen .spacer { flex: 1; min-height: 8px; }
-@keyframes fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
-.screen.no-anim { animation: none; }
-@media (prefers-reduced-motion: reduce) { .screen { animation: none; } }
+
+/* --- ekran geçişleri: içerik kademeli olarak yumuşakça belirir.
+   Sabit konumlu alt menüye dönüşüm uygulanmaz (yoksa geçiş sırasında yerinden oynar). */
+.screen > :not(.tabbar) { animation: enter-fwd .34s cubic-bezier(.2, .8, .2, 1) both; }
+.screen.enter-back > :not(.tabbar) { animation-name: enter-back; }
+.screen.enter-tab > :not(.tabbar) { animation-name: enter-tab; animation-duration: .24s; }
+.screen > :nth-child(2) { animation-delay: 30ms; }
+.screen > :nth-child(3) { animation-delay: 60ms; }
+.screen > :nth-child(4) { animation-delay: 90ms; }
+.screen > :nth-child(5) { animation-delay: 120ms; }
+.screen > :nth-child(n+6) { animation-delay: 150ms; }
+.screen.enter-tab > :nth-child(n) { animation-delay: 0ms; }
+@keyframes enter-fwd { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@keyframes enter-back { from { opacity: 0; transform: translateX(-16px); } to { opacity: 1; transform: none; } }
+@keyframes enter-tab { from { opacity: 0; } to { opacity: 1; } }
+.screen.no-anim > * { animation: none; }
+@media (prefers-reduced-motion: reduce) { .screen > * { animation: none !important; } }
+
+/* --- dokunma: gecikmesiz ve anında görsel tepki */
+button, a, .choice, .role-card, .tab, .list-item { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 
 .topbar { display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
 .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 900; font-size: 24px; letter-spacing: -.02em; color: var(--ink); text-decoration: none; }
@@ -137,8 +153,8 @@ p { margin: 0; }
 .notice.warn { background: var(--lv-orta-bg); }
 
 /* --- butonlar */
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; padding: 12px 20px; border-radius: 16px; border: 0; font-weight: 800; font-size: 17px; cursor: pointer; text-decoration: none; transition: filter .15s, transform .1s, opacity .15s; }
-.btn:active { transform: scale(.985); }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; padding: 12px 20px; border-radius: 16px; border: 0; font-weight: 800; font-size: 17px; cursor: pointer; text-decoration: none; transition: filter .15s, transform .12s cubic-bezier(.2,.8,.2,1), opacity .15s; }
+.btn:active { transform: scale(.97); filter: brightness(.94); transition-duration: 0s; }
 .btn .ic { width: 20px; height: 20px; }
 .btn-block { width: 100%; }
 .btn-primary { background: var(--brand); color: var(--brand-ink); }
@@ -342,3 +358,31 @@ textarea.input { min-height: 88px; resize: vertical; }
 .switch[aria-disabled="true"] { opacity: .45; }
 .list-item .link-btn { padding: 6px 0 0; font-size: 14px; }
 .list-slot:not(:empty), .list-slot + .list-item { border-top: 1px solid var(--line); }
+
+.role-card:active, .choice:active, .list-item:active:not(.static) { transform: scale(.985); transition-duration: 0s; }
+.choice, .list-item { transition: transform .12s cubic-bezier(.2,.8,.2,1), background .15s, border-color .15s; }
+.tab { transition: color .15s, background .15s, transform .12s; }
+.tab:active { transform: scale(.94); transition-duration: 0s; }
+
+/* --- öğrenci önerileri */
+.tips-card .icon-tile { width: 42px; height: 42px; border-radius: 12px; }
+.tips { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; }
+.tips li { position: relative; padding-left: 22px; color: var(--ink-2); line-height: 1.5; }
+.tips li::before { content: ''; position: absolute; left: 4px; top: .6em; width: 8px; height: 8px; border-radius: 50%; background: var(--brand); opacity: .55; }
+
+/* --- nefes egzersizi */
+.breath-overlay { position: fixed; inset: 0; z-index: 150; display: grid; place-items: center; padding: 24px; background: rgba(15, 35, 30, 0); transition: background .25s; }
+.breath-overlay.open { background: rgba(15, 35, 30, .5); }
+.breath-box { position: relative; width: 100%; max-width: 380px; background: var(--bg); border-radius: 28px; padding: 28px 24px 24px; text-align: center; display: flex; flex-direction: column; gap: 14px; opacity: 0; transform: translateY(16px) scale(.98); transition: opacity .25s, transform .3s cubic-bezier(.2,.8,.2,1); }
+.breath-overlay.open .breath-box { opacity: 1; transform: none; }
+.breath-close { position: absolute; top: 12px; right: 12px; width: 40px; height: 40px; border-radius: 50%; border: 0; background: var(--brand-soft); color: var(--ink); display: grid; place-items: center; cursor: pointer; }
+.breath-close .ic { width: 18px; height: 18px; }
+.breath-stage { position: relative; height: 240px; display: grid; place-items: center; }
+.breath-circle { width: 110px; height: 110px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #CFE7DA, #7FB09A); box-shadow: 0 0 0 14px rgba(127,176,154,.18), 0 0 0 30px rgba(127,176,154,.08); transform: scale(1); transition-property: transform; transition-timing-function: cubic-bezier(.45, 0, .55, 1); }
+.breath-circle.grow { transform: scale(1.75); }
+.breath-text { position: absolute; font-weight: 900; font-size: 22px; color: var(--ink); text-shadow: 0 1px 0 rgba(255,255,255,.6); }
+.breath-dots { display: flex; justify-content: center; gap: 8px; }
+.breath-dots span { width: 9px; height: 9px; border-radius: 50%; background: var(--line); transition: background .3s; }
+.breath-dots span.on { background: var(--brand); }
+@media (prefers-reduced-motion: reduce) { .breath-circle { transition-duration: 0s !important; } }
+[hidden] { display: none !important; }

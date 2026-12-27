@@ -1,5 +1,5 @@
 // denge — tek sayfa uygulama: yönlendirme ve tüm ekranlar.
-import { api, session, setUnauthorizedHandler } from './api.js';
+import { api, cached, cacheAge, session, setUnauthorizedHandler } from './api.js';
 import {
   icon, esc, toast, confirmDialog, longDate, shortDay, dayMonth, levelChip, gauge, historyChart, LEVELS,
 } from './ui.js';
@@ -109,9 +109,15 @@ function supportLinks() {
   </div>`;
 }
 
+// Ekran geçiş yönü: 'fwd' (ileri), 'back' (geri tuşu), 'tab' (alt menü) — animasyonu belirler
+let navDir = 'fwd';
+let quietNext = false; // arka planda tazelenen veriyle sessiz yeniden çizim
+
 function mount(html, cls = '', { keepScroll = false } = {}) {
+  if (quietNext) { keepScroll = true; quietNext = false; }
   const y = window.scrollY;
-  root.innerHTML = `<main class="screen ${cls} ${keepScroll ? 'no-anim' : ''}" id="main">${html}</main>`;
+  const anim = keepScroll ? 'no-anim' : `enter-${navDir}`;
+  root.innerHTML = `<main class="screen ${cls} ${anim}" id="main">${html}</main>`;
   window.scrollTo(0, keepScroll ? y : 0);
   const main = document.getElementById('main');
   main.querySelectorAll('[data-back]').forEach((b) =>
@@ -141,8 +147,32 @@ function loadingScreen(role, withTabs, current) {
     ${withTabs ? tabBar(role, current) : ''}`, withTabs ? 'has-tabs' : '');
 }
 
+/**
+ * Veriyi önbellekten hemen verir (ekran beklemeden açılır) ve arkada tazeler;
+ * taze veri farklıysa ekran sessizce yeniden çizilir. Önbellek yoksa normal bekler.
+ */
+async function load(ctx, path) {
+  const hit = cached(path);
+  if (!hit) return api(path);
+  if (cacheAge(path) > 1500) {
+    const before = JSON.stringify(hit);
+    api(path).then((fresh) => {
+      if (ctx.live() && JSON.stringify(fresh) !== before) { quietNext = true; render(); }
+    }).catch(() => { /* çevrimdışı vb.: eldeki veriyle devam */ });
+  }
+  return hit;
+}
+
+/** Diğer sekmelerin verisini önceden getir: sekmeye geçince ekran anında açılsın. */
+function prefetch(...paths) {
+  const run = () => paths.forEach((p) => { if (!cached(p)) api(p).catch(() => {}); });
+  if ('requestIdleCallback' in window) requestIdleCallback(run, { timeout: 1500 });
+  else setTimeout(run, 400);
+}
+
 // ------------------------------------------------------------ yönlendirme
-export function navigate(path, { replace = false } = {}) {
+export function navigate(path, { replace = false, dir = 'fwd' } = {}) {
+  navDir = dir;
   if (path === location.pathname + location.search && !replace) {
     render();
     return;
@@ -202,9 +232,17 @@ async function render() {
       navigate('/giris', { replace: true });
       return;
     }
-    // Eşleşme durumu başka cihazda değişmiş olabilir: en geç 30 sn'de bir tazele
-    if (!state.pair || Date.now() - lastMeAt > 30000) {
-      if (!state.pair) loadingScreen(state.user?.role);
+    // Eşleşme durumu başka cihazda değişmiş olabilir: en geç 30 sn'de bir tazele.
+    // Eşleşme bilgisi zaten varsa beklemeden devam et, tazelemeyi arkada yap.
+    if (state.pair && Date.now() - lastMeAt > 30000) {
+      const before = JSON.stringify(state.pair);
+      lastMeAt = Date.now();
+      refreshMe().then(() => {
+        if (ctx.live() && JSON.stringify(state.pair) !== before) { quietNext = true; render(); }
+      }).catch(() => {});
+    }
+    if (!state.pair) {
+      loadingScreen(state.user?.role);
       try {
         await refreshMe();
       } catch (e) {
@@ -618,8 +656,8 @@ async function offerPush(main, ctx, role) {
   const slot = main.querySelector('#pushSlot');
   if (!slot || !(await shouldOfferPush()) || !ctx.live()) return;
   const text = role === 'ogrenci'
-    ? 'Check-in saatin geldiğinde telefonuna kısa bir hatırlatma gelsin.'
-    : 'Çocuğunuz check-in yaptığında telefonunuza kısa bir bildirim gelsin.';
+    ? 'Değerlendirme saatin geldiğinde telefonuna kısa bir hatırlatma gelsin.'
+    : 'Çocuğunuz günlük değerlendirmesini yaptığında telefonunuza kısa bir bildirim gelsin.';
   slot.innerHTML = `<section class="card soft stack" id="pushOffer">
       <div class="row"><span class="icon-tile white">${icon('bell')}</span>
         <div><h2 class="card-title" style="margin:0">Bildirimleri aç</h2><p class="small muted">${text}</p></div></div>
@@ -641,14 +679,92 @@ async function offerPush(main, ctx, role) {
   });
 }
 
+// ------------------------------------------------------------ öğrenci: öneriler ve nefes egzersizi
+function tipsCard(tips, title = 'Bugün senin için') {
+  if (!tips || !tips.length) return '';
+  return `<section class="card tips-card stack">
+      <div class="row"><span class="icon-tile">${icon('heart')}</span><h2 class="card-title" style="margin:0">${esc(title)}</h2></div>
+      <ul class="tips">${tips.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
+      <button class="btn btn-soft btn-block" data-breathe>${icon('leaf')} 1 dakikalık nefes egzersizi</button>
+    </section>`;
+}
+
+/**
+ * Yavaş nefes egzersizi: 4 sn al, 6 sn ver (yaklaşık 6 nefes/dakika), 6 tur = 1 dakika.
+ * Yavaş ve uzun verişli nefes fizyolojik uyarılmayı azaltır (bkz. docs/02-psikolojik-temel.md).
+ */
+function openBreathing() {
+  if (document.querySelector('.breath-overlay')) return;
+  const IN = 4000;
+  const OUT = 6000;
+  const ROUNDS = 6;
+  const el = document.createElement('div');
+  el.className = 'breath-overlay';
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-modal', 'true');
+  el.setAttribute('aria-label', 'Nefes egzersizi');
+  el.innerHTML = `<div class="breath-box">
+      <button class="breath-close" aria-label="Kapat">${icon('close')}</button>
+      <p class="eyebrow">1 dakika · ${ROUNDS} nefes</p>
+      <div class="breath-stage"><div class="breath-circle"></div><div class="breath-text" aria-live="polite">Hazır ol</div></div>
+      <p class="muted breath-sub">Burnundan yavaşça al, ağzından daha yavaş ver.</p>
+      <div class="breath-dots">${'<span></span>'.repeat(ROUNDS)}</div>
+      <button class="btn btn-primary btn-block breath-done" hidden>Tamam</button>
+    </div>`;
+  document.body.appendChild(el);
+  const circle = el.querySelector('.breath-circle');
+  const text = el.querySelector('.breath-text');
+  const dots = el.querySelectorAll('.breath-dots span');
+  const timeouts = [];
+  const later = (fn, ms) => timeouts.push(setTimeout(fn, ms));
+  const close = () => {
+    timeouts.forEach(clearTimeout);
+    document.removeEventListener('keydown', onKey);
+    el.classList.remove('open');
+    setTimeout(() => el.remove(), 200);
+  };
+  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  document.addEventListener('keydown', onKey);
+  el.querySelector('.breath-close').addEventListener('click', close);
+  el.querySelector('.breath-done').addEventListener('click', close);
+  el.addEventListener('click', (e) => { if (e.target === el) close(); });
+  requestAnimationFrame(() => el.classList.add('open'));
+
+  const round = (i) => {
+    if (i >= ROUNDS) {
+      circle.className = 'breath-circle';
+      text.textContent = 'Aferin';
+      el.querySelector('.breath-sub').textContent = 'Bir dakikanı kendine ayırdın. Şimdi nasıl hissediyorsun?';
+      el.querySelector('.breath-done').hidden = false;
+      return;
+    }
+    dots[i].classList.add('on');
+    circle.style.transitionDuration = `${IN}ms`;
+    circle.className = 'breath-circle grow';
+    text.textContent = 'Nefes al';
+    later(() => {
+      circle.style.transitionDuration = `${OUT}ms`;
+      circle.className = 'breath-circle';
+      text.textContent = 'Yavaşça ver';
+      later(() => round(i + 1), OUT);
+    }, IN);
+  };
+  later(() => round(0), 900);
+  el.querySelector('.breath-close').focus();
+}
+
+function bindBreathing(main) {
+  main.querySelectorAll('[data-breathe]').forEach((b) => b.addEventListener('click', openBreathing));
+}
+
 // ------------------------------------------------------------ öğrenci ana sayfa
 function minutesNow() { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); }
 function toMinutes(hhmm) { const [h, m] = String(hhmm || '19:00').split(':').map(Number); return h * 60 + m; }
 
 async function viewStudentHome(ctx) {
   setTitle('Ana sayfa');
-  loadingScreen('ogrenci', true, '/ogrenci');
-  const data = await api('/api/student/today');
+  if (!cached('/api/student/today')) loadingScreen('ogrenci', true, '/ogrenci');
+  const data = await load(ctx, '/api/student/today');
   if (!ctx.live()) return;
   const name = esc(firstName(state.user.name));
   const qCount = state.questions ? state.questions.length : 9;
@@ -659,18 +775,19 @@ async function viewStudentHome(ctx) {
       <h1 class="h1">Merhaba, ${name}!</h1>
       <p class="lead">Bugün kendine küçük bir alan aç.</p>
     </div>
-    ${data.reminder ? `<div class="notice lav" id="rem">${icon('bell')}<span>Velin sana nazik bir hatırlatma gönderdi. Hazır olduğunda check-in'ini yapabilirsin.</span></div>`
-      : lateReminder ? `<div class="notice warn">${icon('bell')}<span>Hatırlatma: bugünkü check-in'ini henüz yapmadın.</span></div>` : ''}
+    ${data.reminder ? `<div class="notice lav" id="rem">${icon('bell')}<span>Velin sana nazik bir hatırlatma gönderdi. Hazır olduğunda günlük değerlendirmeni yapabilirsin.</span></div>`
+      : lateReminder ? `<div class="notice warn">${icon('bell')}<span>Hatırlatma: bugünkü değerlendirmeni henüz yapmadın.</span></div>` : ''}
     <section class="checkin-card">
-      <div class="row-between"><span class="eyebrow">Günlük CHECK-IN</span><span class="spark">${icon(data.done ? 'check' : 'sparkle')}</span></div>
+      <div class="row-between"><span class="eyebrow">Günlük değerlendirme</span><span class="spark">${icon(data.done ? 'check' : 'sparkle')}</span></div>
       ${data.done
-        ? `<h2 class="h2">Bugünkü check-in tamam</h2>
+        ? `<h2 class="h2">Bugünkü değerlendirmen tamam</h2>
            <p class="meta">Bugünkü baskı seviyen: <b>${esc(data.today.levelLabel)}</b></p>
            <button class="btn btn-block" id="redo">Cevaplarımı güncelle</button>`
-        : `<h2 class="h2">Bugünkü check-in'in hazır</h2>
+        : `<h2 class="h2">Bugünkü değerlendirmen hazır</h2>
            <p class="meta">${qCount} kısa soru · Yaklaşık 1 dakika</p>
            <button class="btn btn-block" id="start">Başla</button>`}
     </section>
+    ${tipsCard(data.tips, data.done ? 'Bugün senin için' : 'Günün küçük önerisi')}
     <div id="pushSlot"></div>
     <section class="card lav">
       <div class="row">
@@ -691,10 +808,13 @@ async function viewStudentHome(ctx) {
   main.querySelector('#start')?.addEventListener('click', start);
   main.querySelector('#redo')?.addEventListener('click', start);
   if (data.reminder) api('/api/student/reminder-seen', { method: 'POST' }).catch(() => {});
+  bindBreathing(main);
   offerPush(main, ctx, 'ogrenci');
+  prefetch('/api/student/history?days=7');
+  if (!state.questions) loadQuestions().catch(() => {});
 }
 
-// ------------------------------------------------------------ check-in
+// ------------------------------------------------------------ günlük değerlendirme (check-in)
 const FACE_COLORS = ['#F4C7CB', '#F6D3B5', '#F6E3A6', '#D9EBCF', '#CFE8E0'];
 const MOUTHS = [
   'M13 30 Q20 23 27 30', 'M14 29 Q20 25 26 29', 'M14 27 H26', 'M14 25 Q20 30 26 25', 'M13 24 Q20 33 27 24 Z',
@@ -735,7 +855,7 @@ async function loadQuestions() {
 }
 
 async function viewCheckin(ctx) {
-  setTitle('Günlük check-in');
+  setTitle('Günlük değerlendirme');
   const questions = await loadQuestions();
   if (!ctx.live()) return;
   let flow = ss(CHECKIN_KEY);
@@ -750,7 +870,7 @@ async function viewCheckin(ctx) {
     const answered = flow.answers[q.id] !== undefined;
     const pct = Math.round(((flow.i + 1) / total) * 100);
     const main = mount(`
-      ${navBar('Günlük check-in')}
+      ${navBar('Günlük değerlendirme')}
       <div class="progress">
         <div class="progress-meta"><span>SORU ${flow.i + 1} / ${total}</span><span>%${pct}</span></div>
         <div class="progress-bar" aria-hidden="true">${questions.map((_, i) => `<span class="${i <= flow.i ? 'on' : ''}"></span>`).join('')}</div>
@@ -803,6 +923,8 @@ async function viewCheckin(ctx) {
       setBusy(btn, true, 'Kaydediliyor…');
       try {
         const res = await api('/api/checkin', { method: 'POST', body: { answers: flow.answers } });
+        // Öneri kişiselleştirme + veli bildirimi arkada: öğrenci beklemez
+        api('/api/checkin/finish', { method: 'POST', keepalive: true }).catch(() => {});
         saveNote(res.day, (flow.note || '').trim());
         ss(CHECKIN_KEY, null);
         ss(RESULT_KEY, res);
@@ -823,7 +945,7 @@ async function viewDone(ctx) {
     const t = await api('/api/student/today');
     if (!ctx.live()) return;
     if (!t.done) { navigate('/ogrenci', { replace: true }); return; }
-    res = { ...t.today, tip: 'Bugün kendine kulak verdin. Kendine nazik davranmayı unutma.', streak: t.streak };
+    res = { ...t.today, tips: t.tips, streak: t.streak };
   }
   const name = esc(firstName(state.user.name));
   const main = mount(`${brandBar('ogrenci')}
@@ -843,13 +965,11 @@ async function viewDone(ctx) {
       <p>Güvendiğin bir yetişkinle ya da okulundaki rehber öğretmenle konuşmak iyi gelebilir. İstersen şimdi destek alabileceğin hatlar:</p>
       ${supportLinks()}
     </section>` : ''}
-    <section class="card">
-      <h2 class="card-title">Küçük bir öneri</h2>
-      <p class="muted">${esc(res.tip)}</p>
-    </section>
+    ${tipsCard(res.tips || (res.tip ? [res.tip] : []), 'Senin için birkaç öneri')}
     ${privacyNotice()}
     <div class="sticky-actions"><button class="btn btn-primary btn-block" id="home">Ana sayfaya dön</button></div>`);
   main.querySelector('#home').addEventListener('click', () => { ss(RESULT_KEY, null); navigate('/ogrenci'); });
+  bindBreathing(main);
 }
 
 // ------------------------------------------------------------ veli: bugün
@@ -898,8 +1018,8 @@ function feedbackCard(value) {
 
 async function viewParentToday(ctx) {
   setTitle('Bugün');
-  loadingScreen('veli', true, '/veli');
-  const data = await api('/api/parent/today');
+  if (!cached('/api/parent/today')) loadingScreen('veli', true, '/veli');
+  const data = await load(ctx, '/api/parent/today');
   if (!ctx.live()) return;
   const child = esc(firstName(data.childName) || 'Çocuğunuz');
   let body = '';
@@ -917,7 +1037,7 @@ async function viewParentToday(ctx) {
     body = `<section class="card soft stack">
         <span class="icon-tile white">${icon('clock')}</span>
         <h2 class="h3" style="font-size:22px">Henüz değerlendirme yok</h2>
-        <p class="muted">${child} günlük check-in'i tamamladığında baskı seviyesi ve destek önerileri burada görünecek.</p>
+        <p class="muted">${child} günlük değerlendirmesini tamamladığında baskı seviyesi ve destek önerileri burada görünecek.</p>
       </section>
       <section class="card">
         <h2 class="card-title">Beklerken ne yapabilirsiniz?</h2>
@@ -964,6 +1084,7 @@ async function viewParentToday(ctx) {
     ${disclaimer}
     ${tabBar('veli', '/veli')}`, 'has-tabs');
   offerPush(main, ctx, 'veli');
+  prefetch('/api/parent/history?days=7');
 
   main.querySelector('#share')?.addEventListener('click', () => shareCode(data.pair.code));
   main.querySelector('#refresh')?.addEventListener('click', () => render());
@@ -1010,8 +1131,9 @@ async function viewHistory(ctx, role) {
   const current = student ? '/ogrenci/gecmis' : '/veli/gecmis';
   setTitle(student ? 'Geçmişim' : 'Geçmiş');
   const days = ctx.url.searchParams.get('gun') === '30' ? 30 : 7;
-  loadingScreen(role, true, current);
-  const data = await api(`/api/${student ? 'student' : 'parent'}/history?days=${days}`);
+  const histPath = `/api/${student ? 'student' : 'parent'}/history?days=${days}`;
+  if (!cached(histPath)) loadingScreen(role, true, current);
+  const data = await load(ctx, histPath);
   if (!ctx.live()) return;
   const childRaw = firstName(state.pair?.partnerName);
   const childGen = childRaw ? esc(genitive(childRaw)) : 'Çocuğunuzun';
@@ -1069,7 +1191,7 @@ async function drawPushRow(main, ctx, student) {
   const sub = support === 'ok' ? await currentSubscription() : null;
   if (!ctx.live()) return;
   const on = Boolean(sub) && perm === 'granted';
-  let desc = student ? 'Hatırlatmalar telefonuna bildirim olarak gelsin' : 'Check-in yapıldığında telefonunuza bildirim gelsin';
+  let desc = student ? 'Hatırlatmalar telefonuna bildirim olarak gelsin' : 'Değerlendirme yapıldığında telefonunuza bildirim gelsin';
   let disabled = false;
   if (support === 'ios-install') { desc = 'iPhone\'da önce uygulamayı ana ekrana eklemelisin'; disabled = true; }
   else if (support !== 'ok') { desc = 'Bu tarayıcı bildirimleri desteklemiyor'; disabled = true; }
@@ -1134,12 +1256,12 @@ async function viewSettings(ctx, role) {
       </button>
       <div class="list-item static">
         <span class="icon-tile">${icon('clock')}</span>
-        <label for="rt"><span class="t">Hatırlatma saati</span><br><span class="d">${student ? 'Bu saatte check-in hatırlatması gelir' : 'Akşam sorusu için hatırlatma'}</span></label>
+        <label for="rt"><span class="t">Hatırlatma saati</span><br><span class="d">${student ? 'Bu saatte değerlendirme hatırlatması gelir' : 'Akşam sorusu için hatırlatma'}</span></label>
         <span class="end"><input type="time" id="rt" class="time-input" value="${esc(u.reminderTime)}"></span>
       </div>
       <div class="list-item static">
         <span class="icon-tile">${icon('bell')}</span>
-        <span><span class="t">Hatırlatmalar</span><br><span class="d">${student ? 'Check-in saatinde hatırlat' : 'Akşam sorusunu hatırlat'}</span></span>
+        <span><span class="t">Hatırlatmalar</span><br><span class="d">${student ? 'Değerlendirme saatinde hatırlat' : 'Akşam sorusunu hatırlat'}</span></span>
         <span class="end"><button class="switch" role="switch" id="sw" aria-checked="${u.remindersOn}" aria-label="Hatırlatmalar"></button></span>
       </div>
       <div id="pushRow" class="list-slot"></div>
@@ -1253,9 +1375,9 @@ document.addEventListener('click', (e) => {
   const url = new URL(a.href, location.href);
   if (url.origin !== location.origin) return;
   e.preventDefault();
-  navigate(url.pathname + url.search);
+  navigate(url.pathname + url.search, { dir: a.closest('.tabbar') ? 'tab' : 'fwd' });
 });
-window.addEventListener('popstate', () => render());
+window.addEventListener('popstate', () => { navDir = 'back'; render(); });
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && session.token &&
       ['/ogrenci', '/veli'].includes(location.pathname)) {

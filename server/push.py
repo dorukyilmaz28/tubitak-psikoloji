@@ -148,6 +148,11 @@ def send_to_user(user_id: int, title: str, body: str, url: str = "/", tag: str =
     return sent
 
 
+def has_subscriptions(user_id: int) -> bool:
+    with db.connection() as conn:
+        return conn.execute("SELECT 1 FROM push_subs WHERE user_id = ? LIMIT 1", (user_id,)).fetchone() is not None
+
+
 def claim(user_id: int, day: str, kind: str, created_at: str) -> bool:
     """Aynı bildirimin aynı gün iki kez gitmesini önler (eşzamanlı çalışmalarda da)."""
     with db.connection() as conn:
@@ -194,7 +199,7 @@ def send_due_reminders(now_local: datetime, created_at: str) -> dict:
         sent += send_to_user(
             row["id"],
             "Bugün nasıl geçti?",
-            "Günlük check-in'in seni bekliyor. 1 dakikanı alır.",
+            "Günlük değerlendirmen seni bekliyor. 1 dakikanı alır.",
             url="/checkin",
             tag="aksam",
         )

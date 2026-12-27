@@ -86,7 +86,7 @@ https://<site-adresi>/api/admin/export.csv?key=<DENGE_ADMIN_KEY>
 ## Telefon bildirimleri
 
 - Kullanıcı ana sayfadaki "Bildirimleri aç" kartından veya **Ayarlar → Telefon bildirimleri**'nden açar.
-- Öğrenciye: hatırlatma saatinde (check-in yapmadıysa) ve veli "Nazikçe hatırlat"a bastığında. Veliye: öğrenci check-in yaptığında. Her biri günde en fazla bir kez.
+- Öğrenciye: hatırlatma saatinde (değerlendirme yapmadıysa) ve veli "Nazikçe hatırlat"a bastığında. Veliye: öğrenci günlük değerlendirmesini yaptığında. Her biri günde en fazla bir kez.
 - Metinler kilit ekranında görünebileceği için baskı seviyesi, puan veya cevap içermez.
 - **iPhone:** yalnızca ana ekrana eklenmiş uygulamada ve iOS 16.4+ sürümünde çalışır. Android'de tarayıcıda da çalışır.
 - Yerelde `python run.py` her dakika hatırlatma saatlerini kontrol eder; Vercel'de bu işi cron-job.org (15 dakikada bir) yapar.

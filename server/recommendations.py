@@ -124,22 +124,29 @@ SAFETY_RECOMMENDATION = {
     "not": "Acil bir tehlike düşünüyorsanız 112'yi arayın. ALO 183 Sosyal Destek Hattı'na 7/24 ulaşabilirsiniz.",
 }
 
+# Öğrenciye kendi kendine yardım önerileri. Dayanaklar (bkz. docs/02-psikolojik-temel.md):
+# yavaş nefes (uyarılmayı azaltır), davranışsal aktivasyon / küçük adımlar, öz-şefkat (Neff),
+# bilişsel yeniden değerlendirme, uyku hijyeni ve gerektiğinde yardım isteme.
 STUDENT_TIPS = {
     "dusuk": [
         "Bugün iyi gidiyor. Kendine küçük bir ödül vermeyi unutma.",
         "Bu enerjiyi sevdiğin bir şeye ayır: biraz müzik, biraz hareket.",
+        "Bugün seni neyin iyi hissettirdiğini fark et; zor günlerde aynı şeye dönebilirsin.",
     ],
     "orta": [
         "Derslere dönmeden önce iki dakika mola ver. İstersen kalk, su iç ve biraz esne.",
         "Yapılacakları yaz ve önce en kısa sürecek olanı bitir; başlamak işin yarısı.",
+        "Kısa bir yürüyüş ya da birkaç dakika esneme, zihnini toparlamana yardım eder.",
     ],
     "yuksek": [
-        "4 saniye nefes al, 4 saniye tut, 6 saniyede ver. Birkaç kez tekrarla.",
+        "Yavaşça 4 saniye nefes al, 6 saniyede ver. Birkaç tur yapmak bedenini sakinleştirir.",
         "Yapılacakları bir kâğıda yaz ve sadece ilkine odaklan. Hepsini aynı anda düşünmek zorunda değilsin.",
+        "Kendine bir arkadaşına konuşur gibi konuş: “Zor bir gün ama elimden geleni yapıyorum.”",
     ],
     "cok_yuksek": [
         "Bugün kendine nazik davran. Her şeyi bugün bitirmek zorunda değilsin.",
         "Güvendiğin biriyle konuşmak iyi gelebilir: bir arkadaşın, ailenden biri ya da rehber öğretmenin.",
+        "Birkaç dakika yavaş nefes al: 4 saniye al, 6 saniyede ver. Sadece nefesine odaklan.",
     ],
 }
 
@@ -147,7 +154,20 @@ STUDENT_AREA_TIPS = {
     "sleep": "Bu akşam ekranı uyumadan 30 dakika önce bırakmayı dene.",
     "exam": "Sınavdan önceki akşam yeni konu yerine kısa bir tekrar yap ve erken uyu.",
     "workload": "Ödevi 25 dakikalık parçalara böl, aralarda 5 dakika mola ver.",
+    "grades": "Bir not seni tanımlamaz. Bir sonraki adımda neyi farklı yapabileceğine odaklan.",
+    "self": "Kendinden beklediklerini bir arkadaşından bekler miydin? Kendine de aynı anlayışı göster.",
+    "family": "Hissettiklerini ailenle sakin bir anda, kısa bir cümleyle paylaşmayı deneyebilirsin.",
+    "mood": "Duygunu adlandırmak (ör. “şu an gerginim”) onu biraz hafifletir. Bunu denemek ister misin?",
 }
+
+DAILY_TIPS = [
+    "Güne küçük bir hedefle başla: bugün bitirmek istediğin tek bir şey seç.",
+    "Ders arasında birkaç dakika pencereden dışarı bak ya da biraz yürü; zihin de mola ister.",
+    "Su içmeyi ve düzenli yemeyi unutma; dikkat ve ruh hali bunlardan etkilenir.",
+    "Bugün seni zorlayan bir şey olursa onu birine anlatmak yükünü hafifletebilir.",
+    "Uyku, öğrendiklerinin yerleştiği zamandır. Bu akşam erken yatmayı dene.",
+    "Kendini başkalarıyla değil, dünkü hâlinle karşılaştır.",
+]
 
 
 def _pick(items: list, seed: str):
@@ -187,3 +207,26 @@ def student_tip(level: str, areas: list[str], seed: str) -> str:
         if area in STUDENT_AREA_TIPS and level in ("orta", "yuksek"):
             return STUDENT_AREA_TIPS[area]
     return _pick(STUDENT_TIPS.get(level, STUDENT_TIPS["orta"]), seed + ":ogr")
+
+
+def student_tips(level: str, areas: list[str], seed: str, limit: int = 3) -> list[str]:
+    """Öğrenciye o güne uygun 2-3 kısa öneri: önce öne çıkan alanlar, sonra seviye önerileri."""
+    tips: list[str] = []
+    for area in areas[:2]:
+        tip = STUDENT_AREA_TIPS.get(area)
+        if tip and tip not in tips:
+            tips.append(tip)
+    pool = list(STUDENT_TIPS.get(level, STUDENT_TIPS["orta"]))
+    start = int(hashlib.sha256((seed + ":ogr").encode("utf-8")).hexdigest(), 16) % len(pool)
+    for i in range(len(pool)):
+        tip = pool[(start + i) % len(pool)]
+        if len(tips) >= limit:
+            break
+        if tip not in tips:
+            tips.append(tip)
+    return tips[:limit]
+
+
+def daily_tip(seed: str) -> str:
+    """Check-in öncesi ana sayfada gösterilen günün önerisi."""
+    return _pick(DAILY_TIPS, seed + ":gun")

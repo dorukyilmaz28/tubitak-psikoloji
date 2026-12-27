@@ -232,38 +232,6 @@ def save_recommendation(checkin_id: int, rec: dict) -> None:
         )
 
 
-def personalize_in_background(checkin_id: int, created_at: str, level: str, areas: list[str],
-                              comparison: str, draft: dict) -> None:
-    def work():
-        try:
-            rec = ai.personalize(level, area_labels(areas), comparison, draft)
-            if not rec:
-                return
-            with db.connection() as conn:
-                row = conn.execute("SELECT created_at FROM checkins WHERE id = ?", (checkin_id,)).fetchone()
-                # Bu arada check-in yenilendiyse eski sonucu yazma
-                if not row or row["created_at"] != created_at:
-                    return
-            save_recommendation(checkin_id, rec)
-        except Exception:  # noqa: BLE001
-            log.exception("Arka plan AI kişiselleştirmesi başarısız")
-
-    if not ai.is_enabled():
-        return
-    if SERVERLESS:
-        work()  # yanıttan önce çalıştır (birkaç saniye sürebilir)
-    else:
-        threading.Thread(target=work, daemon=True).start()
-
-
-def notify_safely(func, *args, **kwargs) -> None:
-    """Bildirim hatası asıl işlemi asla bozmasın."""
-    try:
-        func(*args, **kwargs)
-    except Exception:  # noqa: BLE001
-        log.exception("Bildirim gönderilemedi")
-
-
 # ---------------------------------------------------------------- API işleyicileri
 
 def api_register(handler, user, body, query):
@@ -412,6 +380,12 @@ def api_settings(handler, user, body, query):
 
 
 def api_checkin(handler, user, body, query):
+    """Cevapları kaydeder ve hemen yanıt verir.
+
+    Yapay zekâ kişiselleştirmesi ve veliye bildirim, istemcinin hemen ardından çağırdığı
+    /api/checkin/finish isteğinde yapılır; böylece öğrenci kaydetme sırasında beklemez.
+    (İstemci bu isteği gönderemezse veli bildirimi zamanlayıcıdaki kontrolde gider.)
+    """
     require_role(user, "ogrenci")
     try:
         answers = scoring.validate_answers(body.get("answers"))
@@ -419,53 +393,113 @@ def api_checkin(handler, user, body, query):
         raise ApiError(400, str(exc)) from exc
     day = today()
     created = now_iso()
+    seed = f"{user['id']}:{day}"
     with db.connection() as conn:
         if not conn.execute("SELECT 1 FROM pairs WHERE student_id = ?", (user["id"],)).fetchone():
-            raise ApiError(409, "Check-in yapabilmek için önce velinle eşleşmelisin.")
+            raise ApiError(409, "Değerlendirme yapabilmek için önce velinle eşleşmelisin.")
         prev = previous_scores(conn, user["id"], day)
         result = scoring.score_answers(answers, prev)
-        parent = conn.execute("SELECT parent_id FROM pairs WHERE student_id = ?", (user["id"],)).fetchone()
-        conn.execute(
+        checkin_id = conn.execute(
             "INSERT INTO checkins (student_id, day, answers_json, values_json, score, level, areas_json, "
             "comparison, risk, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
             "ON CONFLICT(student_id, day) DO UPDATE SET answers_json = excluded.answers_json, "
             "values_json = excluded.values_json, score = excluded.score, level = excluded.level, "
             "areas_json = excluded.areas_json, comparison = excluded.comparison, risk = excluded.risk, "
-            "created_at = excluded.created_at",
+            "created_at = excluded.created_at RETURNING id",
             (
                 user["id"], day, json.dumps(answers, ensure_ascii=False), json.dumps(result["values"]),
                 result["score"], result["level"], json.dumps(result["areas"]),
                 result["comparison"]["status"], int(result["risk"]), created,
             ),
-        )
-        checkin_id = conn.execute(
-            "SELECT id FROM checkins WHERE student_id = ? AND day = ?", (user["id"], day)
         ).fetchone()["id"]
+        draft = recommendations.build_recommendation(result["level"], result["areas"], result["risk"], seed)
+        conn.execute(
+            "INSERT INTO recommendations (checkin_id, rec_json, source, updated_at) VALUES (?, ?, ?, ?) "
+            "ON CONFLICT(checkin_id) DO UPDATE SET rec_json = excluded.rec_json, "
+            "source = excluded.source, updated_at = excluded.updated_at",
+            (checkin_id, json.dumps(draft, ensure_ascii=False), draft.get("kaynak", "kural"), created),
+        )
         conn.execute("UPDATE reminders SET seen = 1 WHERE student_id = ? AND day = ?", (user["id"], day))
         streak = streak_for(conn, user["id"])
 
-    seed = f"{user['id']}:{day}"
-    draft = recommendations.build_recommendation(result["level"], result["areas"], result["risk"], seed)
-    save_recommendation(checkin_id, draft)
-    if not result["risk"]:
-        personalize_in_background(checkin_id, created, result["level"], result["areas"],
-                                  result["comparison"]["status"], draft)
-    if parent and push.is_enabled() and push.claim(parent["parent_id"], day, "oneri", created):
-        notify_safely(
-            push.send_to_user, parent["parent_id"],
-            f"{first_name(user['name'])} bugünkü check-in'ini yaptı",
-            "Bugün için öneriniz hazır.", url="/veli", tag="oneri",
-        )
-
+    tips = recommendations.student_tips(result["level"], result["areas"], seed)
     return 200, {
         "day": day,
         "score": result["score"],
         "level": result["level"],
         "levelLabel": result["level_label"],
         "risk": result["risk"],
-        "tip": recommendations.student_tip(result["level"], result["areas"], seed),
+        "tip": tips[0],
+        "tips": tips,
         "streak": streak,
     }
+
+
+def notify_parent_of_checkin(student_id: int, student_name: str, parent_id: int, day: str) -> int:
+    """Veliye "check-in yapıldı" bildirimi (günde bir kez; velinin kayıtlı cihazı yoksa hak harcanmaz)."""
+    if not push.is_enabled() or not push.has_subscriptions(parent_id):
+        return 0
+    if not push.claim(parent_id, day, "oneri", now_iso()):
+        return 0
+    return push.send_to_user(
+        parent_id, f"{first_name(student_name)} bugünkü değerlendirmesini yaptı",
+        "Bugün için öneriniz hazır.", url="/veli", tag="oneri",
+    )
+
+
+def api_checkin_finish(handler, user, body, query):
+    """Check-in sonrası: öneriyi yapay zekâ ile kişiselleştirir, sonra veliye bildirim gönderir."""
+    require_role(user, "ogrenci")
+    day = today()
+    with db.connection() as conn:
+        row = conn.execute(
+            "SELECT c.id, c.level, c.areas_json, c.answers_json, c.comparison, c.risk, c.created_at, p.parent_id, "
+            "r.rec_json, "
+            "r.source FROM checkins c JOIN pairs p ON p.student_id = c.student_id "
+            "LEFT JOIN recommendations r ON r.checkin_id = c.id WHERE c.student_id = ? AND c.day = ?",
+            (user["id"], day),
+        ).fetchone()
+    if not row:
+        raise ApiError(404, "Bugün için değerlendirme bulunamadı.")
+    source = row["source"] or "kural"
+    if ai.is_enabled() and not row["risk"] and source == "kural" and row["rec_json"]:
+        # Aynı check-in için yapay zekâ yalnızca bir kez çağrılır (çift istekte boşa maliyet olmasın)
+        version = hashlib.sha256((row["created_at"] + row["answers_json"]).encode("utf-8")).hexdigest()[:16]
+        if push.claim(user["id"], day, "ai@" + version, now_iso()):
+            rec = ai.personalize(row["level"], area_labels(json.loads(row["areas_json"])), row["comparison"],
+                                 json.loads(row["rec_json"]))
+            if rec:
+                with db.connection() as conn:
+                    current = conn.execute("SELECT created_at FROM checkins WHERE id = ?", (row["id"],)).fetchone()
+                if current and current["created_at"] == row["created_at"]:  # bu arada güncellenmediyse
+                    save_recommendation(row["id"], rec)
+                    source = "ai"
+    pushed = 0
+    try:
+        pushed = notify_parent_of_checkin(user["id"], user["name"], row["parent_id"], day)
+    except Exception:  # noqa: BLE001
+        log.exception("Veli bildirimi gönderilemedi")
+    return 200, {"ok": True, "source": source, "pushed": pushed}
+
+
+def send_pending_parent_notices() -> int:
+    """Zamanlayıcı yedeği: bugün check-in yapılmış ama velisine bildirim gitmemişse gönderir."""
+    if not push.is_enabled():
+        return 0
+    day = today()
+    cutoff = (datetime.now(timezone.utc) - timedelta(minutes=2)).replace(microsecond=0).isoformat()
+    with db.connection() as conn:
+        rows = conn.execute(
+            "SELECT c.student_id, u.name, p.parent_id FROM checkins c JOIN pairs p ON p.student_id = c.student_id "
+            "JOIN users u ON u.id = c.student_id WHERE c.day = ? AND c.created_at < ? "
+            "AND EXISTS (SELECT 1 FROM push_subs s WHERE s.user_id = p.parent_id) "
+            "AND NOT EXISTS (SELECT 1 FROM push_log l WHERE l.user_id = p.parent_id AND l.day = ? AND l.kind = 'oneri')",
+            (day, cutoff, day),
+        ).fetchall()
+    sent = 0
+    for r in rows:
+        sent += notify_parent_of_checkin(r["student_id"], r["name"], r["parent_id"], day)
+    return sent
 
 
 def week_days() -> list[str]:
@@ -491,6 +525,12 @@ def api_student_today(handler, user, body, query):
         reminder = conn.execute(
             "SELECT id FROM reminders WHERE student_id = ? AND day = ? AND seen = 0", (user["id"], day)
         ).fetchone()
+        areas_row = conn.execute(
+            "SELECT areas_json FROM checkins WHERE student_id = ? AND day = ?", (user["id"], day)
+        ).fetchone() if row else None
+        seed = f"{user['id']}:{day}"
+        tips = (recommendations.student_tips(row["level"], json.loads(areas_row["areas_json"]), seed)
+                if row else [recommendations.daily_tip(seed)])
         return 200, {
             "day": day,
             "done": bool(row),
@@ -500,6 +540,7 @@ def api_student_today(handler, user, body, query):
             "streak": streak_for(conn, user["id"]),
             "week": [{"day": d, "done": d in done_days, "future": d > day} for d in week],
             "reminder": bool(reminder),
+            "tips": tips,
             "pair": pair_info(conn, user),
         }
 
@@ -594,11 +635,11 @@ def api_parent_remind(handler, user, body, query):
             (sid, day, now_iso()),
         )
     pushed = 0
-    if push.is_enabled() and push.claim(sid, day, "veli_hatirlatma", now_iso()):
+    if push.is_enabled() and push.has_subscriptions(sid) and push.claim(sid, day, "veli_hatirlatma", now_iso()):
         try:
             pushed = push.send_to_user(
                 sid, "Nazik bir hatırlatma",
-                f"{first_name(user['name'])} bugünkü check-in'ini hatırlattı. Hazır olduğunda yapabilirsin.",
+                f"{first_name(user['name'])} bugünkü değerlendirmeni hatırlattı. Hazır olduğunda yapabilirsin.",
                 url="/ogrenci", tag="veli_hatirlatma",
             )
         except Exception:  # noqa: BLE001
@@ -726,7 +767,9 @@ def api_cron_reminders(handler, user, body, query):
     key = handler.bearer_token() or query.get("key", [""])[0]
     if not CRON_SECRET or not hmac.compare_digest(key, CRON_SECRET):
         raise ApiError(401, "Yetkisiz.")
-    return 200, push.send_due_reminders(now_local(), now_iso())
+    result = push.send_due_reminders(now_local(), now_iso())
+    result["parentNotices"] = send_pending_parent_notices()
+    return 200, result
 
 
 def require_role(user, role: str) -> None:
@@ -746,6 +789,7 @@ ROUTES = {
     ("POST", "/api/pair/unlink"): (api_pair_unlink, True),
     ("POST", "/api/settings"): (api_settings, True),
     ("POST", "/api/checkin"): (api_checkin, True),
+    ("POST", "/api/checkin/finish"): (api_checkin_finish, True),
     ("GET", "/api/student/today"): (api_student_today, True),
     ("POST", "/api/student/reminder-seen"): (api_student_reminder_seen, True),
     ("GET", "/api/student/history"): (api_student_history, True),
@@ -939,6 +983,7 @@ def start_reminder_loop(stop: threading.Event | None = None) -> threading.Thread
         while not stop.is_set():
             try:
                 push.send_due_reminders(now_local(), now_iso())
+                send_pending_parent_notices()
             except Exception:  # noqa: BLE001
                 log.exception("Hatırlatma kontrolü başarısız")
             stop.wait(push.next_check_after(now_local()))

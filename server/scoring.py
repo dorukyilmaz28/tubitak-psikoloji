@@ -160,7 +160,7 @@ AREA_LABELS = {
     "grades": "not kaygısı",
     "self": "kendinden beklenti",
     "family": "aileden algılanan beklenti",
-    "sleep": "uyku ve yorgunluk",
+    "sleep": "yorgunluk",
     "mood": "duygu durumu",
 }
 

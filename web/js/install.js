@@ -171,10 +171,10 @@ export async function showInstallSheet(opts = {}) {
   el.setAttribute('aria-labelledby', 'install-title');
 
   const body = native
-    ? `<p class="sheet-text">Daha hızlı aç, günlük check-in'ini kaçırma. Uygulama gibi tam ekran çalışır.</p>
+    ? `<p class="sheet-text">Daha hızlı aç, günlük değerlendirmeni kaçırma. Uygulama gibi tam ekran çalışır.</p>
        <button class="btn btn-primary btn-block" data-act="install">${icon('plusSquare')} Ana Ekrana Ekle</button>
        <button class="btn btn-ghost btn-block" data-act="later">Şimdi değil</button>`
-    : `<p class="sheet-text">Daha hızlı aç, günlük check-in'ini kaçırma. Bunun için:</p>
+    : `<p class="sheet-text">Daha hızlı aç, günlük değerlendirmeni kaçırma. Bunun için:</p>
        <ol class="steps">${stepsFor(kind).map((s, i) => `
          <li><span class="step-no">${i + 1}</span><span class="step-ic">${icon(s.ic)}</span><span>${s.text}</span></li>`).join('')}
        </ol>

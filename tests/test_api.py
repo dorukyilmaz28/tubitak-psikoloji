@@ -398,9 +398,14 @@ class ApiTest(unittest.TestCase):
         s, d, _ = self.call("/api/parent/remind", "POST", {}, ptok)
         self.assertEqual(d["pushed"], 0)
 
-        # Check-in -> veliye bildirim; aynı gün güncelleme tekrar bildirim göndermez
+        # Check-in kaydı bildirim göndermez (hızlı yanıt); ardından gelen finish isteği gönderir
         before = len(sent)
-        self.call("/api/checkin", "POST", {"answers": STRESSED}, stok)
+        s, d, _ = self.call("/api/checkin", "POST", {"answers": STRESSED}, stok)
+        self.assertEqual(s, 200)
+        self.assertTrue(2 <= len(d["tips"]) <= 3)
+        self.assertEqual(len(sent), before)
+        s, d, _ = self.call("/api/checkin/finish", "POST", {}, stok)
+        self.assertEqual((s, d["pushed"], d["source"]), (200, 1, "kural"))
         self.assertEqual(len(sent), before + 1)
         endpoint, payload = sent[-1]
         self.assertIn("apple.com", endpoint)
@@ -409,7 +414,8 @@ class ApiTest(unittest.TestCase):
         for secret in ("yüksek", "puan", "baskı", "sınav"):  # kilit ekranında hassas bilgi yok
             self.assertNotIn(secret, text)
         self.call("/api/checkin", "POST", {"answers": CALM}, stok)
-        self.assertEqual(len(sent), before + 1)
+        self.call("/api/checkin/finish", "POST", {}, stok)
+        self.assertEqual(len(sent), before + 1)  # aynı gün ikinci bildirim yok
 
         # Deneme bildirimi ve abonelikten çıkma
         s, d, _ = self.call("/api/push/test", "POST", {}, stok)
@@ -468,6 +474,57 @@ class ApiTest(unittest.TestCase):
         day = datetime.fromisoformat(appmod.today() + "T19:10")
         push.send_due_reminders(day, appmod.now_iso())
         self.assertFalse([x for x in sent if x[0].endswith(f"yapti{ids[0]}") or x[0].endswith(f"kapali{ids[1]}")])
+
+    def test_parent_without_device_keeps_notice_for_later(self):
+        sent = self.enable_fake_push()
+        ptok, stok = self.pair()
+        self.call("/api/checkin", "POST", {"answers": CALM}, stok)
+        s, d, _ = self.call("/api/checkin/finish", "POST", {}, stok)
+        self.assertEqual(d["pushed"], 0)  # velinin cihazı yok: hak harcanmadı
+        pid = self.call("/api/me", token=ptok)[1]["user"]["id"]
+        self.call("/api/push/subscribe", "POST", self.sub(f"sonra{pid}"), ptok)
+        # Zamanlayıcı yedeği: 2 dakikadan eski check-in'ler için gönderir
+        with db.connection() as conn:
+            conn.execute("UPDATE checkins SET created_at = ? WHERE student_id = (SELECT student_id FROM pairs "
+                         "WHERE parent_id = ?)", ("2000-01-01T00:00:00+00:00", pid))
+        self.assertGreaterEqual(appmod.send_pending_parent_notices(), 1)
+        self.assertTrue(any(x[0].endswith(f"sonra{pid}") for x in sent))
+        self.assertEqual(appmod.send_pending_parent_notices(), 0)  # ikinci kez yok
+
+    def test_finish_runs_ai_once(self):
+        calls = []
+        saved = (appmod.ai.is_enabled, appmod.ai.personalize)
+        appmod.ai.is_enabled = lambda: True
+
+        def fake_personalize(level, areas, comparison, draft):
+            calls.append(level)
+            return {"yap": ["a", "b"], "kacin": ["c"], "cumle": "d", "kaynak": "ai"}
+        appmod.ai.personalize = fake_personalize
+        self.addCleanup(lambda: setattr(appmod.ai, "is_enabled", saved[0]) or setattr(appmod.ai, "personalize", saved[1]))
+        ptok, stok = self.pair()
+        self.call("/api/checkin", "POST", {"answers": STRESSED}, stok)
+        for _ in range(3):  # tekrar eden istekler yapay zekâyı yeniden çağırmaz
+            s, d, _ = self.call("/api/checkin/finish", "POST", {}, stok)
+            self.assertEqual(s, 200)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(d["source"], "ai")
+        for _ in range(3):  # veli sayfası yenilemeleri de çağırmaz
+            s, d, _ = self.call("/api/parent/today", token=ptok)
+        self.assertEqual(d["recommendation"]["kaynak"], "ai")
+        self.assertEqual(len(calls), 1)
+        # Cevaplar güncellenirse yeni check-in için bir kez daha
+        self.call("/api/checkin", "POST", {"answers": CALM}, stok)
+        self.call("/api/checkin/finish", "POST", {}, stok)
+        self.assertEqual(len(calls), 2)
+
+    def test_student_today_tips(self):
+        _, stok = self.pair()
+        s, d, _ = self.call("/api/student/today", token=stok)
+        self.assertEqual(len(d["tips"]), 1)  # check-in öncesi: günün önerisi
+        self.call("/api/checkin", "POST", {"answers": STRESSED}, stok)
+        s, d, _ = self.call("/api/student/today", token=stok)
+        self.assertTrue(2 <= len(d["tips"]) <= 3)
+        self.assertEqual(self.call("/api/checkin/finish", "POST", {}, self.register("ogrenci")[0]["token"])[0], 404)
 
     def test_cron_endpoint_auth(self):
         self.enable_fake_push()

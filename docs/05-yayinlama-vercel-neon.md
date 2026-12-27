@@ -35,7 +35,14 @@ Vercel kodu GitHub'dan alır.
 
 **B) neon.tech üzerinden:** neon.tech'te proje oluşturun (bölge: **AWS Europe Central 1 / Frankfurt**). *Connect* ekranından **pooled** bağlantı adresini kopyalayın (`postgresql://...-pooler...neon.tech/...?sslmode=require`). Vercel'de *Settings → Environment Variables* bölümüne `DATABASE_URL` adıyla ekleyin.
 
-Sunucu `vercel.json` içinde Frankfurt'ta (`fra1`) çalışacak şekilde ayarlı. Veritabanının da Frankfurt'ta olması uygulamayı hızlandırır. Tablolar ilk istekte kendiliğinden oluşur.
+**Sunucu ile veritabanı aynı bölgede olmalı.** Her istek veritabanına birkaç kez gidip geldiği için, ikisi farklı kıtadaysa her işlem 1–2 saniye uzar. Sunucunun bölgesi `vercel.json` içindeki `regions` satırıdır:
+
+| Neon bölgesi | `vercel.json` → `regions` |
+|---|---|
+| AWS US East 1 (N. Virginia) | `["iad1"]` (şu anki ayar) |
+| AWS Europe Central 1 (Frankfurt) | `["fra1"]` |
+
+Türkiye'den kullanım için en hızlısı ikisinin de Frankfurt'ta olmasıdır. Neon'da bölge sonradan değiştirilemez; Frankfurt'a geçmek için Frankfurt'ta yeni bir veritabanı açıp bağlamak ve `regions` satırını `["fra1"]` yapmak gerekir. Tablolar ilk istekte kendiliğinden oluşur.
 
 ## 4. Diğer ortam değişkenlerini ekleyin
 
@@ -80,7 +87,7 @@ Her öğrenci kendi hatırlatma saatini seçtiği için uygulamanın sık sık "
 4. **Advanced → Headers:** ad `Authorization`, değer `Bearer <CRON_SECRET değeri>`.
 5. Kaydedin, **Test run** deyin. Yanıt `{"enabled": true, ...}` olmalı. `401` gelirse anahtar yanlış girilmiştir.
 
-Bildirim, öğrencinin seçtiği saatten sonraki ilk kontrolde gider (en fazla 15 dakika gecikme). Saat 3 saatten fazla geçtiyse gece rahatsız etmemek için gönderilmez. Aynı gün ikinci kez gönderilmez; öğrenci check-in yaptıysa hiç gönderilmez.
+Bildirim, öğrencinin seçtiği saatten sonraki ilk kontrolde gider (en fazla 15 dakika gecikme). Saat 3 saatten fazla geçtiyse gece rahatsız etmemek için gönderilmez. Aynı gün ikinci kez gönderilmez; öğrenci değerlendirmesini yaptıysa hiç gönderilmez.
 
 ## 6. Telefonda deneyin
 
@@ -93,16 +100,16 @@ Hangi bildirimler gider:
 
 | Olay | Kime | Metin |
 |---|---|---|
-| Hatırlatma saati geldi, check-in yapılmadı | Öğrenci | "Bugün nasıl geçti? Günlük check-in'in seni bekliyor." |
+| Hatırlatma saati geldi, değerlendirme yapılmadı | Öğrenci | "Bugün nasıl geçti? Günlük değerlendirmen seni bekliyor." |
 | Veli "Nazikçe hatırlat"a bastı | Öğrenci | "Nazik bir hatırlatma …" (günde bir kez) |
-| Öğrenci check-in yaptı | Veli | "Deniz bugünkü check-in'ini yaptı. Bugün için öneriniz hazır." (günde bir kez) |
+| Öğrenci değerlendirmesini yaptı | Veli | "Deniz bugünkü değerlendirmesini yaptı. Bugün için öneriniz hazır." (günde bir kez) |
 
 Bildirim metinleri kilit ekranında görünebileceği için **baskı seviyesi, puan veya cevap içermez**.
 
 ## 7. Kontrol listesi
 
 - [ ] `https://<proje>.vercel.app` açılıyor, kayıt ve giriş çalışıyor.
-- [ ] Veli kodu ile öğrenci eşleşiyor; check-in sonrası veli sonucu görüyor.
+- [ ] Veli kodu ile öğrenci eşleşiyor; değerlendirme sonrası veli sonucu görüyor.
 - [ ] Ayarlar'da "Telefon bildirimleri" satırı görünüyor (görünmüyorsa VAPID değişkenleri eksik veya yeniden yükleme yapılmadı).
 - [ ] Deneme bildirimi telefona geliyor (Android ve iPhone ayrı ayrı denenmeli).
 - [ ] cron-job.org test çalıştırması `200` dönüyor.
@@ -117,7 +124,7 @@ Bildirim metinleri kilit ekranında görünebileceği için **baskı seviyesi, p
 | Ayarlar'da bildirim satırı yok | `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` eksik. |
 | iPhone'da "önce ana ekrana eklemelisin" yazıyor | Uygulama Safari'den açılmış; ana ekrandaki simgeden açın. |
 | "Bildirim izni kapalı" yazıyor | Telefon ayarlarından uygulamaya (veya tarayıcıya) bildirim izni verin. |
-| Akşam bildirimi gelmiyor | cron-job.org işi çalışıyor mu, `CRON_SECRET` doğru mu, öğrencinin hatırlatması açık mı ve o gün check-in yapmamış mı? |
+| Akşam bildirimi gelmiyor | cron-job.org işi çalışıyor mu, `CRON_SECRET` doğru mu, öğrencinin hatırlatması açık mı ve o gün değerlendirme yapmamış mı? |
 | İlk açılış birkaç saniye sürüyor | Neon'un ücretsiz planında veritabanı bir süre kullanılmayınca uyur; ilk istekte birkaç saniyede uyanır. Normaldir. |
 
 ## Demo verisi (sunum için)
