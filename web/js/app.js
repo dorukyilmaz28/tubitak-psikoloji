@@ -173,7 +173,7 @@ function prefetch(...paths) {
 // ------------------------------------------------------------ yönlendirme
 const reduceMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 let leaveTimer = null;
-const LEAVE_MS = 220;
+const LEAVE_MS = 240;
 
 export function navigate(path, { replace = false, dir = 'fwd' } = {}) {
   navDir = dir;
@@ -770,6 +770,35 @@ function openBreathing() {
   el.querySelector('.breath-close').focus();
 }
 
+/** Yapay zekânın öğrenciye yazdığı kısa destek notu (yalnızca yapay zekâ açıkken ve zor gün değilse). */
+function aiNoteCard(text) {
+  if (!text) return '';
+  return `<section class="card ai-note stack">
+      <div class="row"><span class="icon-tile white">${icon('sparkle')}</span><h2 class="card-title" style="margin:0">Sana kısa bir not</h2></div>
+      <p class="ai-note-text">${esc(text)}</p>
+      <p class="small muted">Yapay zekâ ile yazıldı.</p>
+    </section>`;
+}
+
+/** Bitiş ekranı: arkada yazılan not hazır olunca yumuşakça gösterilir. */
+function showAiNoteWhenReady(main, ctx) {
+  const slot = main.querySelector('#aiSlot');
+  const pending = state.finish;
+  state.finish = null;
+  if (!slot || !pending) return;
+  // Not birkaç saniye sürebilir: kısa sürede gelmezse nazik bir bekleme satırı göster
+  const waitTimer = setTimeout(() => {
+    if (ctx.live() && !slot.innerHTML) {
+      slot.innerHTML = `<div class="ai-wait">${icon('sparkle')}<span>Sana kısa bir not hazırlanıyor…</span></div>`;
+    }
+  }, 700);
+  pending.then((res) => {
+    clearTimeout(waitTimer);
+    if (!ctx.live()) return;
+    slot.innerHTML = res && res.studentMessage ? aiNoteCard(res.studentMessage) : '';
+  });
+}
+
 function bindBreathing(main) {
   main.querySelectorAll('[data-breathe]').forEach((b) => b.addEventListener('click', openBreathing));
 }
@@ -804,6 +833,7 @@ async function viewStudentHome(ctx) {
            <p class="meta">${qCount} kısa soru · Yaklaşık 1 dakika</p>
            <button class="btn btn-block" id="start">Başla</button>`}
     </section>
+    ${data.done && !(data.today && data.today.risk) ? aiNoteCard(data.aiMessage) : ''}
     ${tipsCard(data.tips, data.done ? 'Bugün senin için' : 'Günün küçük önerisi')}
     <div id="pushSlot"></div>
     <section class="card lav">
@@ -956,7 +986,7 @@ async function viewCheckin(ctx) {
       try {
         const res = await api('/api/checkin', { method: 'POST', body: { answers: flow.answers } });
         // Öneri kişiselleştirme + veli bildirimi arkada: öğrenci beklemez
-        api('/api/checkin/finish', { method: 'POST', keepalive: true }).catch(() => {});
+        state.finish = api('/api/checkin/finish', { method: 'POST', keepalive: true }).catch(() => null);
         saveNote(res.day, (flow.note || '').trim());
         ss(CHECKIN_KEY, null);
         ss(RESULT_KEY, res);
@@ -997,11 +1027,13 @@ async function viewDone(ctx) {
       <p>Güvendiğin bir yetişkinle ya da okulundaki rehber öğretmenle konuşmak iyi gelebilir. İstersen şimdi destek alabileceğin hatlar:</p>
       ${supportLinks()}
     </section>` : ''}
+    ${res.risk ? '' : '<div id="aiSlot"></div>'}
     ${tipsCard(res.tips || (res.tip ? [res.tip] : []), 'Senin için birkaç öneri')}
     ${privacyNotice()}
     <div class="sticky-actions"><button class="btn btn-primary btn-block" id="home">Ana sayfaya dön</button></div>`);
   main.querySelector('#home').addEventListener('click', () => { ss(RESULT_KEY, null); navigate('/ogrenci'); });
   bindBreathing(main);
+  if (!res.risk) showAiNoteWhenReady(main, ctx); else state.finish = null;
 }
 
 // ------------------------------------------------------------ veli: bugün
@@ -1208,7 +1240,7 @@ async function viewHistory(ctx, role) {
     ${student ? privacyNotice('Velin yalnızca günlük seviyeleri görür; cevapların ve notların sende kalır') : disclaimer}
     ${tabBar(role, current)}`, 'has-tabs');
   main.querySelectorAll('[data-days]').forEach((b) => b.addEventListener('click', () => {
-    navigate(`${current}${b.dataset.days === '30' ? '?gun=30' : ''}`, { replace: true });
+    navigate(`${current}${b.dataset.days === '30' ? '?gun=30' : ''}`, { replace: true, dir: 'tab' });
   }));
 }
 

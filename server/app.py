@@ -462,24 +462,30 @@ def api_checkin_finish(handler, user, body, query):
     if not row:
         raise ApiError(404, "Bugün için değerlendirme bulunamadı.")
     source = row["source"] or "kural"
+    student_message = None
+    if source == "ai" and row["rec_json"]:
+        student_message = json.loads(row["rec_json"]).get("ogrenci")
     if ai.is_enabled() and not row["risk"] and source == "kural" and row["rec_json"]:
         # Aynı check-in için yapay zekâ yalnızca bir kez çağrılır (çift istekte boşa maliyet olmasın)
         version = hashlib.sha256((row["created_at"] + row["answers_json"]).encode("utf-8")).hexdigest()[:16]
         if push.claim(user["id"], day, "ai@" + version, now_iso()):
-            rec = ai.personalize(row["level"], area_labels(json.loads(row["areas_json"])), row["comparison"],
-                                 json.loads(row["rec_json"]))
+            areas = json.loads(row["areas_json"])
+            tips = recommendations.student_tips(row["level"], areas, f"{user['id']}:{day}")
+            rec = ai.personalize(row["level"], area_labels(areas), row["comparison"],
+                                 json.loads(row["rec_json"]), tips)
             if rec:
                 with db.connection() as conn:
                     current = conn.execute("SELECT created_at FROM checkins WHERE id = ?", (row["id"],)).fetchone()
                 if current and current["created_at"] == row["created_at"]:  # bu arada güncellenmediyse
                     save_recommendation(row["id"], rec)
                     source = "ai"
+                    student_message = rec.get("ogrenci")
     pushed = 0
     try:
         pushed = notify_parent_of_checkin(user["id"], user["name"], row["parent_id"], day)
     except Exception:  # noqa: BLE001
         log.exception("Veli bildirimi gönderilemedi")
-    return 200, {"ok": True, "source": source, "pushed": pushed}
+    return 200, {"ok": True, "source": source, "pushed": pushed, "studentMessage": student_message}
 
 
 def send_pending_parent_notices() -> int:
@@ -526,8 +532,13 @@ def api_student_today(handler, user, body, query):
             "SELECT id FROM reminders WHERE student_id = ? AND day = ? AND seen = 0", (user["id"], day)
         ).fetchone()
         areas_row = conn.execute(
-            "SELECT areas_json FROM checkins WHERE student_id = ? AND day = ?", (user["id"], day)
+            "SELECT c.areas_json, r.rec_json, r.source FROM checkins c "
+            "LEFT JOIN recommendations r ON r.checkin_id = c.id WHERE c.student_id = ? AND c.day = ?",
+            (user["id"], day),
         ).fetchone() if row else None
+        ai_message = None
+        if areas_row and areas_row["source"] == "ai" and areas_row["rec_json"]:
+            ai_message = json.loads(areas_row["rec_json"]).get("ogrenci")
         seed = f"{user['id']}:{day}"
         tips = (recommendations.student_tips(row["level"], json.loads(areas_row["areas_json"]), seed)
                 if row else [recommendations.daily_tip(seed)])
@@ -541,6 +552,7 @@ def api_student_today(handler, user, body, query):
             "week": [{"day": d, "done": d in done_days, "future": d > day} for d in week],
             "reminder": bool(reminder),
             "tips": tips,
+            "aiMessage": ai_message,
             "pair": pair_info(conn, user),
         }
 
@@ -597,6 +609,7 @@ def api_parent_today(handler, user, body, query):
     risk = bool(row["risk"])
     rec = json.loads(rec_row["rec_json"]) if rec_row else recommendations.build_recommendation(
         row["level"], areas, risk, f"{pair['student_id']}:{day}")
+    rec.pop("ogrenci", None)  # öğrenciye yazılan not veliye gösterilmez
 
     measuring = False
     if BASELINE_DAYS > 0 and pair["paired_at"] and not risk:

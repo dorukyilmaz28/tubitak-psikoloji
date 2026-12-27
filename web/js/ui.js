@@ -159,10 +159,9 @@ export function gauge(score) {
     [56, 74, 'var(--lv-yuksek)'],
     [76, 100, 'var(--lv-cok)'],
   ];
-  const [nx, ny] = polar(cx, cy, r - 22, 180 - (s / 100) * 180);
   return `<svg class="gauge" viewBox="0 0 220 120" role="img" aria-label="Baskı puanı 100 üzerinden ${s}">
     ${segs.map(([a, b, c]) => `<path d="${arc(cx, cy, r, a, b)}" stroke="${c}" stroke-width="16" fill="none" stroke-linecap="round"/>`).join('')}
-    <line x1="${cx}" y1="${cy}" x2="${nx.toFixed(2)}" y2="${ny.toFixed(2)}" stroke="var(--ink)" stroke-width="5" stroke-linecap="round"/>
+    <g class="needle" style="--a:${(s * 1.8).toFixed(1)}deg"><line x1="${cx}" y1="${cy}" x2="${(cx - (r - 22)).toFixed(2)}" y2="${cy}" stroke="var(--ink)" stroke-width="5" stroke-linecap="round"/></g>
     <circle cx="${cx}" cy="${cy}" r="9" fill="var(--ink)"/>
   </svg>`;
 }
@@ -181,7 +180,7 @@ export function historyChart(items) {
     return `<div class="bar-col" title="${esc(title)}">
       <div class="bar-track">${it.score == null
         ? '<div class="bar-empty"></div>'
-        : `<div class="bar ${lv ? lv.cls : ''}" style="height:${h}%"></div>`}</div>
+        : `<div class="bar ${lv ? lv.cls : ''}" style="height:${h}%;animation-delay:${Math.round(i * (many ? 18 : 60))}ms"></div>`}</div>
       <div class="bar-label">${label}</div>
     </div>`;
   }).join('');

@@ -15,7 +15,8 @@ except ImportError:
 
 from server import ai
 
-GOOD = {"yap": ["Önce dinleyin.", "Tek bir öncelik seçin."], "kacin": ["Kıyaslamayın."], "cumle": "Bugün nasılsın?"}
+GOOD = {"yap": ["Önce dinleyin.", "Tek bir öncelik seçin."], "kacin": ["Kıyaslamayın."], "cumle": "Bugün nasılsın?",
+        "ogrenci": "Bugün yorucu geçmiş olabilir; kısa bir mola hak ediyorsun."}
 
 
 class FakeApi(BaseHTTPRequestHandler):
@@ -75,6 +76,7 @@ class AiTest(unittest.TestCase):
         rec = ai.personalize("orta", ["sınav"], "normal", self.draft())
         self.assertEqual(rec["kaynak"], "ai")
         self.assertEqual(rec["yap"], GOOD["yap"])
+        self.assertEqual(rec["ogrenci"], GOOD["ogrenci"])
         body = FakeApi.bodies[0]
         self.assertEqual(body["model"], ai.MODEL)
         self.assertEqual(body["output_config"]["format"]["type"], "json_schema")

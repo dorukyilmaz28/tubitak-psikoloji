@@ -1,6 +1,6 @@
 /* denge service worker: uygulama kabuğunu önbelleğe alır, API isteklerini asla önbelleğe almaz,
    telefon bildirimlerini gösterir. */
-const VERSION = 'denge-v7';
+const VERSION = 'denge-v8';
 const SHELL = [
   '/',
   '/index.html',

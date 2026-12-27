@@ -27,6 +27,11 @@ Kurallar:
 - Veliye "siz" diye hitap et. Sohbet cümlesi çocuğa "sen" diye hitap eden, doğal bir cümle olsun.
 - "yap" için 2 veya 3, "kacin" için 1 veya 2 madde yaz. Her madde en fazla 160 karakter olsun.
 - Sohbet cümlesi en fazla 160 karakter olsun.
+
+Ayrıca "ogrenci" alanına öğrencinin kendisine "sen" diye hitap eden 1-2 cümlelik kısa bir destek notu yaz (en fazla 200 karakter):
+- Hissettiğini normal ve anlaşılır kabul et; "stres yapma", "abartma" gibi küçümseyen ifadeler kullanma.
+- Baskı seviyesini, puanı veya not/başarı karşılaştırmasını yazma. Verilen öğrenci önerilerinden birine nazikçe değinebilirsin.
+- Sıcak, sakin ve gerçekçi ol; emoji kullanma, abartılı övgü yapma.
 """
 
 SCHEMA = {
@@ -35,8 +40,9 @@ SCHEMA = {
         "yap": {"type": "array", "items": {"type": "string"}},
         "kacin": {"type": "array", "items": {"type": "string"}},
         "cumle": {"type": "string"},
+        "ogrenci": {"type": "string"},
     },
-    "required": ["yap", "kacin", "cumle"],
+    "required": ["yap", "kacin", "cumle", "ogrenci"],
     "additionalProperties": False,
 }
 
@@ -72,7 +78,11 @@ def _validate(data) -> dict | None:
     cumle = _clean(data.get("cumle", "")) if isinstance(data.get("cumle"), str) else ""
     if not (2 <= len(yap) <= 3 and 1 <= len(kacin) <= 2 and cumle):
         return None
-    return {"yap": yap, "kacin": kacin, "cumle": cumle, "kaynak": "ai"}
+    rec = {"yap": yap, "kacin": kacin, "cumle": cumle, "kaynak": "ai"}
+    ogrenci = data.get("ogrenci")
+    if isinstance(ogrenci, str) and ogrenci.strip():
+        rec["ogrenci"] = _clean(ogrenci, 240)  # öğrenciye kısa destek notu (veliye gösterilmez)
+    return rec
 
 
 def _extract_text(response) -> str | None:
@@ -83,7 +93,8 @@ def _extract_text(response) -> str | None:
     return "".join(parts) if parts else None
 
 
-def personalize(level: str, area_labels: list[str], comparison: str, draft: dict) -> dict | None:
+def personalize(level: str, area_labels: list[str], comparison: str, draft: dict,
+                student_tips: list[str] | None = None) -> dict | None:
     """Taslak öneriyi Claude ile kişiselleştirir. Başarısız olursa None döner."""
     if not is_enabled():
         return None
@@ -98,6 +109,7 @@ def personalize(level: str, area_labels: list[str], comparison: str, draft: dict
             "one_cikan_alanlar": area_labels,
             "kisisel_karsilastirma": COMPARISON_TEXT.get(comparison, ""),
             "taslak": {"yap": draft["yap"], "kacin": draft["kacin"], "cumle": draft["cumle"]},
+            "ogrenci_onerileri": list(student_tips or []),
         },
         ensure_ascii=False,
     )

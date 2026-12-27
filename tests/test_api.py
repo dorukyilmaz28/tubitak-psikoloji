@@ -496,9 +496,9 @@ class ApiTest(unittest.TestCase):
         saved = (appmod.ai.is_enabled, appmod.ai.personalize)
         appmod.ai.is_enabled = lambda: True
 
-        def fake_personalize(level, areas, comparison, draft):
+        def fake_personalize(level, areas, comparison, draft, tips=None):
             calls.append(level)
-            return {"yap": ["a", "b"], "kacin": ["c"], "cumle": "d", "kaynak": "ai"}
+            return {"yap": ["a", "b"], "kacin": ["c"], "cumle": "d", "kaynak": "ai", "ogrenci": "Sana iyi gelecek küçük bir adım."}
         appmod.ai.personalize = fake_personalize
         self.addCleanup(lambda: setattr(appmod.ai, "is_enabled", saved[0]) or setattr(appmod.ai, "personalize", saved[1]))
         ptok, stok = self.pair()
@@ -508,9 +508,13 @@ class ApiTest(unittest.TestCase):
             self.assertEqual(s, 200)
         self.assertEqual(len(calls), 1)
         self.assertEqual(d["source"], "ai")
+        self.assertEqual(d["studentMessage"], "Sana iyi gelecek küçük bir adım.")
+        s, t, _ = self.call("/api/student/today", token=stok)
+        self.assertEqual(t["aiMessage"], "Sana iyi gelecek küçük bir adım.")
         for _ in range(3):  # veli sayfası yenilemeleri de çağırmaz
             s, d, _ = self.call("/api/parent/today", token=ptok)
         self.assertEqual(d["recommendation"]["kaynak"], "ai")
+        self.assertNotIn("ogrenci", d["recommendation"])  # öğrenciye yazılan not veliye gitmez
         self.assertEqual(len(calls), 1)
         # Cevaplar güncellenirse yeni check-in için bir kez daha
         self.call("/api/checkin", "POST", {"answers": CALM}, stok)
