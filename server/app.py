@@ -756,7 +756,7 @@ def api_push_test(handler, user, body, query):
         raise ApiError(503, "Bildirimler bu sunucuda henüz açılmadı.")
     if not push_test_limiter.allow(str(user["id"])):
         raise ApiError(429, "Çok fazla deneme bildirimi istendi. Lütfen biraz sonra tekrar dene.")
-    sent = push.send_to_user(user["id"], "denge", "Bildirimler çalışıyor. Hatırlatmalar bu şekilde gelecek.",
+    sent = push.send_to_user(user["id"], "Deneme bildirimi", "Bildirimler çalışıyor. Hatırlatmalar bu şekilde gelecek.",
                              url="/", tag="deneme")
     if not sent:
         raise ApiError(409, "Bildirim gönderilemedi. Bildirim iznini kapatıp tekrar açmayı deneyin.")
